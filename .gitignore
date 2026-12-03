@@ -31,3 +31,6 @@ Thumbs.db
 
 # PM2
 ecosystem.config.js
+
+# Persönliche Daten-Patches für die Finanz-App (nie committen)
+finanzen/daten/patches/

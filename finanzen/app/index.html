@@ -84,6 +84,23 @@ button.x{border:0;background:none;color:var(--muted);padding:4px 8px;font-size:1
 .sbar b{font-size:17px;color:var(--text);font-variant-numeric:tabular-nums}
 .sbar b.good{color:var(--good)} .sbar b.warn{color:var(--warn)} .sbar b.bad{color:var(--bad)} .sbar b.pos{color:var(--good)}
 .toast{bottom:90px !important}
+.seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;background:var(--surface-2);border-radius:14px;margin-bottom:12px}
+.seg button{border:0;background:transparent;border-radius:10px;padding:9px 4px;font-size:14px;font-weight:600;color:var(--text-2)}
+.seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.thumb{width:76px;height:76px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2) center/cover no-repeat;padding:0;font-size:26px}
+.doc{padding:10px 0;border-top:1px solid var(--line)} .doc:first-of-type{border-top:0}
+.doc-h{display:flex;gap:8px;align-items:center} .doc-h b{flex:1}
+.carerow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
+.carerow input[data-prod]{font-size:14px;padding:7px 8px}
+#print{display:none}
+@media print{
+  body.printing > *:not(#print){display:none !important}
+  body.printing #print{display:block;font:11pt/1.4 -apple-system,Helvetica,Arial,sans-serif;color:#000;padding:0}
+  #print h1{font-size:20pt;margin:0 0 6pt} #print h2{font-size:13pt;margin:16pt 0 6pt;border-bottom:1px solid #999}
+  #print table{width:100%;border-collapse:collapse} #print th,#print td{border-bottom:1px solid #ddd;padding:4pt;text-align:left;vertical-align:top}
+  #print .pimg{break-before:page} #print .pimg img{max-width:100%;max-height:24cm}
+}
 .mgrid,.mleft,.mright,.mleft2{display:contents}
 .o0{order:0} .o1{order:1} .o2{order:2} .o3{order:3} .o4{order:4} .o5{order:5} .o6{order:6} .o7{order:7} .o8{order:8}
 .mgrid{display:flex;flex-direction:column}
@@ -134,9 +151,9 @@ input.num,input.ist{text-align:right;font-variant-numeric:tabular-nums}
 textarea{min-height:64px;resize:vertical;font-size:14px}
 .field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--text-2)}
 .inline{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text-2)}
-.ed{display:grid;grid-template-columns:minmax(0,1fr) 88px 60px;gap:6px;align-items:center;padding:5px 0}
-.ed.sub{grid-template-columns:88px minmax(0,1fr) 60px;border-top:1px solid var(--line);padding-top:10px}
-.ed.sub > input:first-child{grid-column:1 / -1}
+.ed{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;border-top:1px solid var(--line);padding-top:10px !important;gap:6px;align-items:center;padding:5px 0}
+.ed.sub{grid-template-columns:96px minmax(0,1fr) 64px;border-top:1px solid var(--line);padding-top:10px}
+.ed > input:first-child{grid-column:1 / -1}
 .ed > span:last-child{display:flex;justify-content:flex-end}
 .ed.off input{opacity:.5}
 .grid{display:grid;gap:10px} .g2{grid-template-columns:1fr 1fr}
@@ -166,6 +183,7 @@ dialog h3{margin:0 0 12px;font-size:18px}
 </div>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast"></div>
+<div id="print"></div>
 <input type="file" id="importFile" accept="application/json,.json" hidden>
 <script>
 'use strict';
@@ -291,7 +309,7 @@ function currentPlan(m){
     incomes: S.incomes.filter(i => !i.from || i.from <= m).map(i => ({ id:i.id, name:i.name, amount:Number(i.amount)||0, variable:!!i.variable, note:i.note||'' })),
     expenses: S.expenses.filter(e => e.active !== false).map(e => ({
       id:e.id, name:e.name, cat:e.cat, type:e.type, note:e.note||'',
-      amount: e.fromSubs ? subsTotal() : (Number(e.amount)||0), debt:e.debt||null, pot:e.pot||null, fromSubs:!!e.fromSubs }))
+      amount: e.fromSubs ? subsTotal() : (Number(e.amount)||0), debt:e.debt||null, pot:e.pot||null, fromSubs:!!e.fromSubs, day:e.day||null }))
   };
 }
 const rec = m => S.months[m] || {};
@@ -410,6 +428,7 @@ function render(){
     ? `<div class="banner"><b>📲 Als App installieren:</b> ${isIOS ? 'Unten auf <b>Teilen</b> ⬆︎ tippen → <b>„Zum Home-Bildschirm“</b>.' : /Macintosh/.test(navigator.userAgent) ? 'In Safari oben im Menü <b>Ablage → „Zum Dock hinzufügen“</b>.' : 'Im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen.'} Danach öffnest du „Mein Geld“ wie eine normale App.<div><button data-act="hintOk">Erledigt</button></div></div>` : '';
   $('#banner').innerHTML = hint + (S.template ? `<div class="banner"><b>👋 Willkommen!</b> Öffne den privaten Link von Claude, damit deine Daten geladen werden – oder füge ihn hier ein:<textarea id="linkIn" placeholder="Link hier einfügen" style="margin-top:8px;min-height:44px"></textarea><div><button class="primary" data-act="pasteLink">Daten laden</button><button data-act="import">Backup laden</button></div></div>` : '');
   document.querySelector('.wrap').classList.toggle('wide', ui.tab === 'month');
+  setTimeout(() => { if (ui.tab === 'car') hydrateThumbs(); }, 0);
   $('#main').innerHTML = ({ month:vMonth, car:vCar, settings:vSettings })[ui.tab]();
 }
 
@@ -445,7 +464,7 @@ function carryRow(c, cl){
 function itemRow(kind, x, color, cl, dates){
   const on = x.ist != null, d = on ? r2(x.ist - x.soll) : 0;
   const bad = kind === 'inc' ? d < 0 : d > 0, saving = x.type === 'ruecklage';
-  const dt = on && dates[x.id] ? (kind === 'inc' ? 'eingegangen ' : saving ? 'zurückgelegt ' : 'abgebucht ') + shortDate(dates[x.id]) : saving ? 'wird gespart' : '';
+  const dt = on && dates[x.id] ? (kind === 'inc' ? 'eingegangen ' : saving ? 'zurückgelegt ' : 'abgebucht ') + shortDate(dates[x.id]) : x.day && kind === 'exp' ? (saving ? 'wird gespart am ' : 'kommt am ') + dm(dueDateOf(ui.month, x.day)) : saving ? 'wird gespart' : '';
   return `<div class="it">
     <button class="chk ${on?'on':''}" style="--c:${color}" data-act="tick" data-k="${kind}" data-id="${x.id}" ${cl?'disabled':''} aria-label="${esc(x.name)} abhaken">${on?'✓':''}</button>
     ${icon(x.id, kind === 'inc' ? 'inc' : x.type)}
@@ -520,7 +539,7 @@ function vMonth(){
     ${c.inc.map(i => itemRow('inc', i, 'var(--inc)', cl, dates)).join('')}
     ${c.extra.map(x => extraRow('💶', x.name, 'Extra verdient', x.amount, 'inc', 'extraIncome', x.id, cl, x.date)).join('')}
     <div class="sec">Geld raus</div>
-    ${c.exp.map(e => itemRow('exp', e, TYPES[e.type].c, cl, dates)).join('')}
+    ${[...c.exp].sort((a, b) => (a.day ? dueDateOf(m, a.day) : '9') < (b.day ? dueDateOf(m, b.day) : '9') ? -1 : (a.day ? dueDateOf(m, a.day) : '9') > (b.day ? dueDateOf(m, b.day) : '9') ? 1 : 0).map(e => itemRow('exp', e, TYPES[e.type].c, cl, dates)).join('')}
     ${c.one.map(o => extraRow('🧾', o.name, 'Extra ausgegeben', o.amount, '', 'oneOffs', o.id, cl, o.date)).join('')}
     ${c.pay.map(p => extraRow('💳', S.debts.find(d => d.id === p.debt)?.name || 'Tilgung', 'Extra getilgt', p.amount, 'debt', 'payments', p.id, cl, p.date)).join('')}
     ${c.sav.map(x => extraRow('🐷', x.name, 'Gespart / anderes Konto', x.amount, 'save', 'savings', x.id, cl, x.date)).join('')}
@@ -549,19 +568,130 @@ function cdShort(d){
 }
 
 /* ---------- Auto ---------- */
+/* ================= Auto: Wartung · Pflege · Dokumente ================= */
+const CARE_DEFAULT = [
+  { id:'c-lack', icon:'🚿', name:'Karosserie & Lack waschen', months:1, product:'' },
+  { id:'c-felgen', icon:'🛞', name:'Felgen reinigen', months:1, product:'' },
+  { id:'c-reifen', icon:'⚫', name:'Reifen pflegen', months:1, product:'' },
+  { id:'c-scheiben', icon:'🪟', name:'Scheiben innen & außen', months:1, product:'' },
+  { id:'c-innen', icon:'🧽', name:'Innenraum: Kunststoff & Cockpit', months:1, product:'' },
+  { id:'c-sitze', icon:'💺', name:'Sitze, Teppich & Saugen', months:1, product:'' },
+  { id:'c-kunststoff', icon:'⬛', name:'Kunststoff außen pflegen', months:3, product:'' },
+  { id:'c-gummi', icon:'🔲', name:'Gummidichtungen pflegen', months:3, product:'' },
+  { id:'c-wachs', icon:'✨', name:'Versiegelung / Wachs', months:3, product:'' }
+];
+const DOC_CATS = { kauf:'📑 Kaufvertrag & Fahrzeugpapiere', wartung:'🔧 Wartung & Inspektion', tuev:'📋 TÜV / HU / AU', versicherung:'🛡️ Versicherung & Steuer', rechnung:'🧾 Rechnungen & Teile', pflege:'🧼 Pflege', sonst:'📎 Sonstiges' };
+function carExtras(){
+  const c = S.car;
+  if (!c.care) c.care = { areas: JSON.parse(JSON.stringify(CARE_DEFAULT)), log: [] };
+  if (!c.docs) c.docs = [];
+  return c;
+}
+function careDue(a){
+  const last = [...S.car.care.log].filter(l => l.areas.some(x => x.id === a.id)).sort((x, y) => x.date < y.date ? 1 : -1)[0];
+  const base = last ? last.date : S.car.handoverDate;
+  const next = addMonths(base, Number(a.months) || 1), days = daysBetween(TODAY, next);
+  return { last, next, days, status: days < 0 ? 'over' : days <= 7 ? 'soon' : 'ok' };
+}
+function careNext(){
+  const ds = S.car.care.areas.map(a => ({ a, d: careDue(a) })).sort((x, y) => x.d.next < y.d.next ? -1 : 1);
+  return ds[0] || null;
+}
+
+/* ---- Dateien: lokal in IndexedDB, Abgleich verschlüsselt ---- */
+const FDB = {
+  p: null,
+  open(){ return this.p ||= new Promise((res, rej) => { const r = indexedDB.open('mein-geld-files', 1); r.onupgradeneeded = () => r.result.createObjectStore('f'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+  async tx(mode, fn){ const db = await this.open(); return new Promise((res, rej) => { const t = db.transaction('f', mode); const q = fn(t.objectStore('f')); t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error); }); },
+  get(id){ return this.tx('readonly', s => s.get(id)).then(r => r || null); },
+  put(id, v){ return this.tx('readwrite', s => s.put(v, id)); },
+  del(id){ return this.tx('readwrite', s => s.delete(id)); }
+};
+async function prepFile(file){
+  if (file.type.startsWith('image/') || /\.(heic|heif|jpe?g|png)$/i.test(file.name)) {
+    const url = URL.createObjectURL(file), img = new Image(); img.src = url; await img.decode();
+    const sc = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * sc); cv.height = Math.round(img.naturalHeight * sc);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.82));
+    return { meta: { id: uid('f'), type: 'image/jpeg', name: file.name.replace(/\.\w+$/, '') + '.jpg', size: blob.size }, buf: await blob.arrayBuffer() };
+  }
+  if (file.size > 3e6) throw new Error('Datei zu groß (max. 3 MB). Tipp: Seite fotografieren statt PDF.');
+  return { meta: { id: uid('f'), type: file.type || 'application/pdf', name: file.name, size: file.size }, buf: await file.arrayBuffer() };
+}
+async function storeFiles(fileList){
+  const metas = [];
+  for (const f of fileList) { const { meta, buf } = await prepFile(f); await FDB.put(meta.id, { type: meta.type, buf }); metas.push(meta); }
+  return metas;
+}
+const allFileMetas = () => [...(S.car.docs || []).flatMap(d => d.files || []), ...((S.car.care && S.car.care.log) || []).flatMap(l => l.photos || [])];
+async function fileUpload(meta){
+  const secret = syncSecret(); if (!secret || !APP_URL) return false;
+  const rec = await FDB.get(meta.id); if (!rec) return false;
+  const k = await syncKeys(secret), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name:'AES-GCM', iv }, k.key, rec.buf));
+  const body = new Uint8Array(12 + ct.length); body.set(iv); body.set(ct, 12);
+  const r = await fetch(`api/file?id=${k.id}&f=${meta.id}`, { method:'POST', headers:{ 'Content-Type':'application/octet-stream' }, body });
+  return r.ok;
+}
+async function fileLoad(meta){
+  const local = await FDB.get(meta.id); if (local) return local;
+  const secret = syncSecret(); if (!secret || !meta.up) return null;
+  const k = await syncKeys(secret), r = await fetch(`api/file?id=${k.id}&f=${meta.id}`, { cache:'no-store' }); if (!r.ok) return null;
+  const all = new Uint8Array(await r.arrayBuffer());
+  const buf = await crypto.subtle.decrypt({ name:'AES-GCM', iv: all.slice(0, 12) }, k.key, all.slice(12));
+  const rec = { type: meta.type, buf }; await FDB.put(meta.id, rec); return rec;
+}
+async function fileUploadPending(){
+  let changed = false;
+  for (const m of allFileMetas()) if (!m.up) { try { if (await fileUpload(m)) { m.up = true; changed = true; } } catch(e) {} }
+  if (changed) save();
+}
+async function fileDelete(meta){
+  try { await FDB.del(meta.id); } catch(e) {}
+  const secret = syncSecret(); if (secret && meta.up) { try { const k = await syncKeys(secret); await fetch(`api/file?id=${k.id}&f=${meta.id}`, { method:'DELETE' }); } catch(e) {} }
+}
+const urlCache = new Map();
+async function fileUrl(meta){
+  if (urlCache.has(meta.id)) return urlCache.get(meta.id);
+  const rec = await fileLoad(meta); if (!rec) return null;
+  const u = URL.createObjectURL(new Blob([rec.buf], { type: rec.type })); urlCache.set(meta.id, u); return u;
+}
+async function hydrateThumbs(){
+  for (const el of document.querySelectorAll('[data-thumb]')) {
+    const meta = allFileMetas().find(m => m.id === el.dataset.thumb); if (!meta) continue;
+    if (meta.type.startsWith('image/')) { const u = await fileUrl(meta); if (u) el.style.backgroundImage = `url("${u}")`; else el.textContent = '⏳'; }
+    else el.textContent = '📄';
+  }
+}
+async function openFile(id){
+  const meta = allFileMetas().find(m => m.id === id); if (!meta) return;
+  const u = await fileUrl(meta); if (!u) { toast('Datei ist noch nicht auf diesem Gerät – später erneut öffnen'); return; }
+  if (!meta.type.startsWith('image/')) { window.open(u, '_blank'); return; }
+  openDlg(`<img src="${u}" alt="" style="width:100%;border-radius:12px;display:block"><div class="dlg-actions"><button data-dlg="cancel">Schließen</button></div>`, () => {});
+}
+const thumbs = files => (files || []).length ? `<div class="thumbs">${files.map(f => `<button class="thumb" data-act="openFile" data-id="${f.id}" data-thumb="${f.id}" aria-label="${esc(f.name)}"></button>`).join('')}</div>` : '';
+
+/* ---- Ansicht Auto ---- */
 function vCar(){
-  const car = S.car, now = kmNow();
-  const items = car.items.map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1);
-  const soon = items.filter(x => x.d.status !== 'ok').length;
-  return `
-  <div class="card">
-    <h2 style="display:block">${esc(car.name)}<small style="display:block;margin-top:2px">${esc(car.details)}</small></h2>
+  carExtras();
+  const t = ui.carTab || 'wartung';
+  const seg = [['wartung','🔧 Wartung'], ['pflege','🧼 Pflege'], ['docs','📁 Dokumente']].map(([k, l]) => `<button class="${t===k?'on':''}" data-act="carTab" data-k="${k}">${l}</button>`).join('');
+  const now = kmNow();
+  const head = `<div class="card">
+    <h2 style="display:block">${esc(S.car.name)}<small style="display:block;margin-top:2px">${esc(S.car.details)}</small></h2>
     <div class="line"><span>Kilometerstand</span><button class="link" data-act="dlgKm">${now ? KM(now.km) + (now.estimated ? ' (geschätzt)' : '') : 'eintragen'}</button></div>
-    <div class="line"><span>Status</span>${soon ? `<span class="pill warn">${soon} bald fällig</span>` : '<span class="pill good">✓ Alles im Plan</span>'}</div>
-    ${car.handoverKm == null ? `<div class="tip warn">Bei der Übergabe bitte den <b>km-Stand</b> eintragen – dann rechne ich auch nach Kilometern.<div style="margin-top:8px"><button data-act="dlgKm">km-Stand eintragen</button></div></div>` : ''}
+    ${S.car.handoverKm == null ? `<div class="tip warn">Bitte den <b>km-Stand bei Übergabe</b> eintragen – dann rechne ich auch nach Kilometern.<div style="margin-top:8px"><button data-act="dlgKm">km-Stand eintragen</button></div></div>` : ''}
+    <button class="block" data-act="carReport" style="margin-top:10px">📄 Fahrzeug-Nachweis für Käufer (PDF)</button>
   </div>
-  <div class="card">
-    <h2>Wartung <small>antippen für Details</small></h2>
+  <div class="seg">${seg}</div>`;
+  return head + ({ wartung: vCarService, pflege: vCarCare, docs: vCarDocs })[t]();
+}
+function vCarService(){
+  const items = S.car.items.map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1);
+  const soon = items.filter(x => x.d.status !== 'ok').length;
+  return `<div class="card">
+    <h2>Wartung ${soon ? `<span class="pill warn">${soon} bald fällig</span>` : '<span class="pill good">✓ Alles im Plan</span>'}</h2>
     ${items.map(({i, d}) => `
     <details class="car" data-id="${i.id}" ${ui.open.has(i.id) ? 'open' : ''}>
       <summary>
@@ -581,10 +711,173 @@ function vCar(){
     <button class="link" data-act="carAdd" style="margin-top:6px">＋ Wartungspunkt hinzufügen</button>
   </div>`;
 }
+function vCarCare(){
+  const care = S.car.care, nx = careNext();
+  const due = care.areas.map(a => ({ a, d: careDue(a) })).sort((x, y) => x.d.next < y.d.next ? -1 : 1);
+  const dueNow = due.filter(x => x.d.days <= 7);
+  const log = [...care.log].sort((a, b) => a.date < b.date ? 1 : -1);
+  return `<div class="card hero" style="padding:18px 16px">
+    <div class="lbl">Nächste Autopflege</div>
+    <div class="big ${nx && nx.d.days < 0 ? 'bad' : nx && nx.d.days <= 7 ? 'warn' : 'good'}" style="font-size:34px">${nx ? (nx.d.days < 0 ? 'überfällig' : nx.d.days === 0 ? 'heute' : 'in ' + cdShort({ days: nx.d.days, eff: nx.d.next })) : '—'}</div>
+    <div class="sub">${dueNow.length ? 'Fällig: ' + dueNow.map(x => x.a.icon + ' ' + esc(x.a.name)).join(', ') : nx ? dLabel(nx.d.next) : ''}</div>
+    <button class="block primary" data-act="careDo" style="margin-top:12px">🧼 Pflege eintragen</button>
+    <div class="muted" style="font-size:13px;margin-top:8px">${care.log.length} Pflegen dokumentiert${care.log.length ? ' · zuletzt ' + dLabel(log[0].date) : ''}</div>
+  </div>
+  <div class="card">
+    <h2>Pflegeplan & meine Mittel <small>antippen zum Ändern</small></h2>
+    ${due.map(({ a, d }) => `<div class="it">
+      <span class="dot" style="--c:${ST_C[d.status]}"></span><span class="ico" aria-hidden="true">${a.icon}</span>
+      <button class="n" data-act="careArea" data-id="${a.id}">${esc(a.name)}<small>${a.product ? '🧴 ' + esc(a.product) : '<span class="up">Mittel eintragen</span>'} · alle ${a.months} Mon.</small></button>
+      <span class="when" style="font-size:14px">${d.days < 0 ? 'überfällig' : cdShort({ days: d.days, eff: d.next })}</span></div>`).join('')}
+    <button class="link" data-act="careAreaAdd" style="margin-top:6px">＋ Bereich hinzufügen</button>
+  </div>
+  <div class="card">
+    <h2>Pflegeprotokoll</h2>
+    ${log.length ? log.map(l => `<details class="car" data-id="cl-${l.id}" ${ui.open.has('cl-' + l.id) ? 'open' : ''}>
+      <summary><span class="ico" aria-hidden="true">🧼</span><span class="n">${dLabel(l.date)}${l.km != null ? ' · ' + KM(l.km) : ''}<small>${l.areas.map(x => x.icon || '•').join(' ')} · ${l.areas.length} Bereiche${(l.photos || []).length ? ' · 📷 ' + l.photos.length : ''}</small></span></summary>
+      <div class="body"><ul class="hist">${l.areas.map(x => `<li>${x.icon || '•'} ${esc(x.name)}${x.product ? ' – <b>' + esc(x.product) + '</b>' : ''}</li>`).join('')}</ul>
+        ${l.note ? `<div>${esc(l.note)}</div>` : ''}${thumbs(l.photos)}
+        <button class="link" data-act="careDel" data-id="${l.id}" style="color:var(--bad)">Eintrag löschen</button></div></details>`).join('')
+      : '<p class="muted" style="margin:0">Noch keine Pflege eingetragen. Jede Wäsche mit Datum, km, Mitteln und Fotos dokumentiert – das ist dein Nachweis beim Verkauf.</p>'}
+  </div>`;
+}
+function vCarDocs(){
+  const docs = S.car.docs, synced = !!syncSecret();
+  const groups = Object.entries(DOC_CATS).map(([k, label]) => ({ k, label, list: docs.filter(d => (d.cat || 'sonst') === k).sort((a, b) => (a.date || '') < (b.date || '') ? 1 : -1) })).filter(g => g.list.length);
+  return `<div class="card">
+    <h2>Meine Fahrzeug-Unterlagen <small>${docs.length} Dokumente</small></h2>
+    <p class="t2" style="font-size:14px;margin-top:0">Kaufvertrag, Wartungsliste, TÜV-Bericht, Rechnungen: einfach abfotografieren. ${synced ? '🔒 Verschlüsselt zwischen deinen Geräten gesichert.' : '⚠︎ Nur auf diesem Gerät gespeichert – schalte unter Einstellungen den <b>Abgleich</b> ein, dann sind die Fotos verschlüsselt gesichert.'}</p>
+    <button class="block primary" data-act="docAdd">📷 Dokument hinzufügen</button>
+  </div>
+  ${groups.map(g => `<div class="card"><h2>${g.label}</h2>${g.list.map(d => `<div class="doc">
+      <div class="doc-h"><b>${esc(d.title)}</b><span class="muted">${d.date ? dLabel(d.date) : ''}</span><button class="x" data-act="docDel" data-id="${d.id}" aria-label="Löschen">✕</button></div>
+      ${d.note ? `<div class="t2" style="font-size:14px">${esc(d.note)}</div>` : ''}${thumbs(d.files)}</div>`).join('')}</div>`).join('')}`;
+}
+
+/* ---- Dialoge Pflege & Dokumente ---- */
+function careDoDlg(){
+  const care = S.car.care, now = kmNow();
+  const rows = care.areas.map(a => { const d = careDue(a); return `<label class="carerow"><input type="checkbox" data-area="${a.id}" ${d.days <= 7 ? 'checked' : ''}><span>${a.icon} ${esc(a.name)}</span><input data-prod="${a.id}" placeholder="Mittel" value="${esc(a.product || '')}"></label>`; }).join('');
+  openDlg(`<h3>🧼 Pflege eintragen</h3>
+    <div class="grid g2"><label class="field">Datum<input type="date" id="cDate" value="${TODAY}"></label><label class="field">km-Stand<input class="num" id="cKm" inputmode="numeric" placeholder="${now ? Math.round(now.km) : 'km'}"></label></div>
+    <div class="sec">Was hast du gemacht – mit welchem Mittel?</div>${rows}
+    <label class="field" style="margin-top:10px">Notiz<textarea id="cNote" placeholder="z. B. Handwäsche, 2-Eimer-Methode"></textarea></label>
+    <label class="field" style="margin-top:6px">📷 Fotos (vorher/nachher, optional)<input type="file" id="cPhotos" accept="image/*" multiple></label>
+    <div class="dlg-actions"><button data-dlg="cancel">Abbrechen</button><button class="primary" data-dlg="save">Speichern</button></div>`, async d => {
+    const areas = care.areas.filter(a => d.querySelector(`[data-area="${a.id}"]`).checked).map(a => {
+      const prod = d.querySelector(`[data-prod="${a.id}"]`).value.trim(); if (prod) a.product = prod;
+      return { id: a.id, icon: a.icon, name: a.name, product: prod };
+    });
+    if (!areas.length) { toast('Bitte mindestens einen Bereich ankreuzen'); return false; }
+    const km = parseAmount(d.querySelector('#cKm').value), date = d.querySelector('#cDate').value || TODAY;
+    let photos = []; try { photos = await storeFiles(d.querySelector('#cPhotos').files); } catch(e) { toast(e.message); return false; }
+    care.log.push({ id: uid('cl'), date, km: km && !isNaN(km) ? km : null, areas, note: d.querySelector('#cNote').value.trim(), photos });
+    if (km && !isNaN(km)) S.car.kmLog.push({ id: uid('km'), date, km });
+    toast('Pflege dokumentiert ✓');
+  });
+}
+function careAreaDlg(a){
+  const isNew = !a; a = a || { id: uid('c'), icon: '🧴', name: '', months: 1, product: '' };
+  openDlg(`<h3>${isNew ? 'Bereich hinzufügen' : esc(a.icon + ' ' + a.name)}</h3><div class="grid">
+    <div class="grid" style="grid-template-columns:64px 1fr"><label class="field">Symbol<input id="aI" value="${esc(a.icon)}"></label><label class="field">Bereich<input id="aN" value="${esc(a.name)}" placeholder="z. B. Motorraum"></label></div>
+    <label class="field">Mein Mittel / Produkt<input id="aP" value="${esc(a.product || '')}" placeholder="z. B. Felgenreiniger von …"></label>
+    <label class="field">Wie oft?<select id="aM">${[1,2,3,6,12].map(n => `<option value="${n}" ${+a.months===n?'selected':''}>alle ${n} Monat${n>1?'e':''}</option>`).join('')}</select></label></div>
+    <div class="dlg-actions">${isNew ? '' : `<button class="danger" data-dlg="del">Löschen</button>`}<button data-dlg="cancel">Abbrechen</button><button class="primary" data-dlg="save">Speichern</button></div>`, (d, act) => {
+    if (act === 'del') { if (!confirm('Bereich löschen? Das Protokoll bleibt erhalten.')) return false; S.car.care.areas = S.car.care.areas.filter(x => x.id !== a.id); return; }
+    const name = d.querySelector('#aN').value.trim(); if (!name) { toast('Bitte Bereich benennen'); return false; }
+    Object.assign(a, { icon: d.querySelector('#aI').value.trim() || '🧴', name, product: d.querySelector('#aP').value.trim(), months: +d.querySelector('#aM').value });
+    if (isNew) S.car.care.areas.push(a);
+  });
+}
+function docAddDlg(){
+  openDlg(`<h3>📷 Dokument hinzufügen</h3><div class="grid">
+    <label class="field">Was ist es?<input id="dT" placeholder="z. B. Wartungsliste Händler, TÜV-Bericht"></label>
+    <div class="grid g2"><label class="field">Kategorie<select id="dC">${Object.entries(DOC_CATS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+    <label class="field">Datum<input type="date" id="dD" value="${TODAY}"></label></div>
+    <label class="field">Fotos oder PDF (mehrere Seiten möglich)<input type="file" id="dF" accept="image/*,application/pdf" multiple></label>
+    <label class="field">Notiz (optional)<input id="dN" placeholder="z. B. Original im Ordner Auto"></label></div>
+    <div class="dlg-actions"><button data-dlg="cancel">Abbrechen</button><button class="primary" data-dlg="save">Speichern</button></div>`, async d => {
+    const title = d.querySelector('#dT').value.trim(), files = d.querySelector('#dF').files;
+    if (!title) { toast('Bitte kurz benennen'); return false; }
+    if (!files.length) { toast('Bitte Foto oder PDF auswählen'); return false; }
+    toast('Wird gespeichert …');
+    let metas; try { metas = await storeFiles(files); } catch(e) { toast(e.message || 'Datei konnte nicht gelesen werden'); return false; }
+    S.car.docs.push({ id: uid('doc'), title, cat: d.querySelector('#dC').value, date: d.querySelector('#dD').value, note: d.querySelector('#dN').value.trim(), files: metas });
+    toast('Dokument gespeichert ✓');
+  });
+}
+
+/* ---- Fahrzeug-Nachweis (Druck / PDF) ---- */
+async function printReport(){
+  carExtras();
+  const car = S.car, now = kmNow();
+  const serv = car.items.flatMap(i => i.history.map(h => ({ ...h, name: i.name }))).sort((a, b) => a.date < b.date ? -1 : 1);
+  const care = [...car.care.log].sort((a, b) => a.date < b.date ? -1 : 1);
+  const docImgs = [];
+  for (const d of [...car.docs].sort((a, b) => (a.date || '') < (b.date || '') ? -1 : 1)) for (const f of d.files || []) if (f.type.startsWith('image/')) { const u = await fileUrl(f); if (u) docImgs.push({ d, u }); }
+  const t = (rows, head) => `<table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table>`;
+  $('#print').innerHTML = `<h1>Fahrzeug-Nachweis</h1>
+    <p><b>${esc(car.name)}</b> · ${esc(car.details)}<br>Übernommen am ${dLabel(car.handoverDate)}${car.handoverKm != null ? ' bei ' + KM(car.handoverKm) : ''}${now ? ' · aktueller km-Stand ' + KM(now.km) : ''}<br>Erstellt am ${dLabel(TODAY)}</p>
+    ${car.handoverNote ? `<p>${esc(car.handoverNote)}</p>` : ''}
+    <h2>Wartung & Inspektionen (${serv.length})</h2>
+    ${serv.length ? t(serv.map(h => `<tr><td>${dLabel(h.date)}</td><td>${h.km != null ? KM(h.km) : '–'}</td><td>${esc(h.name)}</td><td>${esc(h.note || '')}</td></tr>`), ['Datum', 'km', 'Arbeit', 'Werkstatt / Beleg']) : '<p>–</p>'}
+    <h2>Nächste Termine</h2>
+    ${t(car.items.map(i => ({ i, d: itemDue(i) })).sort((a, b) => a.d.eff < b.d.eff ? -1 : 1).map(({ i, d }) => `<tr><td>${esc(i.name)}</td><td>${dMonth(d.eff)}</td><td>${d.dueKm != null ? KM(d.dueKm) : '–'}</td></tr>`), ['Wartung', 'fällig', 'bzw. bei'])}
+    <h2>Pflegeprotokoll (${care.length} Pflegen)</h2>
+    ${care.length ? t(care.map(l => `<tr><td>${dLabel(l.date)}</td><td>${l.km != null ? KM(l.km) : '–'}</td><td>${l.areas.map(x => esc(x.name) + (x.product ? ' (' + esc(x.product) + ')' : '')).join('<br>')}</td></tr>`), ['Datum', 'km', 'Bereiche & Mittel']) : '<p>–</p>'}
+    <h2>Unterlagen (${car.docs.length})</h2>
+    ${car.docs.length ? '<ul>' + car.docs.map(d => `<li>${d.date ? dLabel(d.date) + ' – ' : ''}${esc(d.title)} (${(DOC_CATS[d.cat] || '').replace(/^\S+\s/, '')})</li>`).join('') + '</ul>' : '<p>–</p>'}
+    ${docImgs.map(x => `<div class="pimg"><p><b>${esc(x.d.title)}</b>${x.d.date ? ' · ' + dLabel(x.d.date) : ''}</p><img src="${x.u}" alt=""></div>`).join('')}`;
+  await Promise.all([...document.querySelectorAll('#print img')].map(i => i.decode().catch(() => {})));
+  document.body.classList.add('printing');
+  setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('printing'), 500); }, 50);
+}
+
+/* ---- Abbuchungstage ---- */
+function dueDateOf(m, day){
+  const pd = payday(), base = Number(day) >= pd ? m : addYM(m, 1);
+  const last = new Date(+base.slice(0, 4), +base.slice(5, 7), 0).getDate();
+  return base + '-' + String(Math.min(Number(day), last)).padStart(2, '0');
+}
+
+/* ---- Daten-Patch per privatem Link (von Claude) ---- */
+function upsertList(list, items, unionKeys){
+  for (const n of items || []) {
+    if (n._delete) { const i = list.findIndex(x => x.id === n.id); if (i >= 0) list.splice(i, 1); continue; }
+    const o = list.find(x => x.id === n.id);
+    if (!o) { list.push(JSON.parse(JSON.stringify(n))); continue; }
+    for (const k in n) {
+      if (unionKeys.includes(k) && Array.isArray(n[k])) { o[k] = o[k] || []; for (const e of n[k]) { const j = o[k].findIndex(x => x.id === e.id); if (j >= 0) o[k][j] = { ...o[k][j], ...e }; else o[k].push(e); } }
+      else o[k] = JSON.parse(JSON.stringify(n[k]));
+    }
+  }
+}
+function applyPatch(p){
+  ['incomes', 'expenses', 'subs', 'debts', 'pots'].forEach(k => p[k] && upsertList(S[k], p[k], ['withdrawals']));
+  if (p.settings) Object.assign(S.settings, p.settings);
+  if (p.car) {
+    carExtras(); const c = p.car;
+    ['name', 'details', 'handoverDate', 'handoverKm', 'kmPerYear', 'handoverNote'].forEach(k => { if (c[k] !== undefined) S.car[k] = c[k]; });
+    if (c.kmLog) upsertList(S.car.kmLog, c.kmLog, []);
+    if (c.items) {
+      upsertList(S.car.items, c.items, ['history']);
+      for (const n of c.items) {
+        const it = S.car.items.find(x => x.id === n.id); if (!it || n.nextDue || !n.history) continue;
+        it.history.sort((a, b) => a.date < b.date ? -1 : 1);
+        const last = it.history.at(-1); if (last) { const nd = addMonths(last.date, Number(it.intervalMonths) || 12); if (!it.nextDue || nd > it.nextDue || !it.snoozed) it.nextDue = nd; }
+        const withKm = [...it.history].reverse().find(h => h.km != null); if (withKm) it.lastKm = withKm.km;
+      }
+    }
+    if (c.docs) upsertList(S.car.docs, c.docs, ['files']);
+    if (c.care) { if (c.care.areas) upsertList(S.car.care.areas, c.care.areas, []); if (c.care.log) upsertList(S.car.care.log, c.care.log, ['areas', 'photos']); }
+  }
+  if (p.months) for (const [m, r] of Object.entries(p.months)) { const t = ensureRec(m); for (const k in r) { if (Array.isArray(r[k])) upsertList(t[k], r[k], []); else if (r[k] && typeof r[k] === 'object') Object.assign(t[k] = t[k] || {}, r[k]); else t[k] = r[k]; } }
+}
 
 /* ---------- Einstellungen ---------- */
 function edRow(coll, o, extra){
   return `<div class="ed ${o.active===false?'off':''}"><input value="${esc(o.name)}" data-ch="field" data-coll="${coll}" data-id="${o.id}" data-f="name" aria-label="Name">
+    ${coll === 'expenses' ? `<input class="num" inputmode="numeric" placeholder="Tag" title="Abbuchungstag" value="${o.day ?? ''}" data-ch="field" data-coll="${coll}" data-id="${o.id}" data-f="day" data-k="numnull" aria-label="Abbuchungstag">` : '<span></span>'}
     ${o.fromSubs ? `<span class="t2" style="text-align:right;font-size:14px">${eur(subsTotal())}</span>` : `<input class="num" inputmode="decimal" value="${numIn(o.amount)}" data-ch="field" data-coll="${coll}" data-id="${o.id}" data-f="amount" data-k="num" aria-label="Betrag">`}
     <span>${extra||''}</span></div>`;
 }
@@ -599,6 +892,7 @@ function vSettings(){
     ${S.incomes.filter(i => i.from).map(i => `<div class="muted" style="font-size:13px">${esc(i.name)}: ab ${ymLabel(i.from)}</div>`).join('')}
     <button class="link" data-act="addIncome">＋ Einnahme</button>
     <div class="sec">Geld raus · ${eur(expT)} / Monat</div>
+    <div class="muted" style="font-size:12px">Kleines Feld = Tag der Abbuchung (z. B. 15), großes Feld = Betrag</div>
     ${S.expenses.map(e => edRow('expenses', e, `<button class="x" data-act="toggleExp" data-id="${e.id}" title="Pausieren">${e.active===false?'▶︎':'⏸'}</button>${e.fromSubs||e.debt||e.pot?'':`<button class="x" data-act="delColl" data-coll="expenses" data-id="${e.id}">✕</button>`}`)).join('')}
     <button class="link" data-act="addExpense">＋ Ausgabe</button>
   </div></details>
@@ -701,12 +995,13 @@ function report(){
 function openDlg(html, onSave){
   const d = $('#dlg'); d.innerHTML = html; d.showModal();
   d.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); d.querySelector('[data-dlg="save"]')?.click(); } };
-  d.onclick = e => {
+  let busy = false;
+  d.onclick = async e => {
     if (e.target === d) d.close();
     const a = e.target.closest('[data-dlg]'); if (!a) return;
     const act = a.dataset.dlg;
     if (act === 'cancel') { d.close(); return; }
-    if (act !== 'copy') { if (onSave(d, act) !== false) { d.close(); save(); render(); } return; }
+    if (act !== 'copy') { if (busy) return; busy = true; try { if (await onSave(d, act) !== false) { d.close(); save(); render(); } } finally { busy = false; } return; }
     if (act === 'copy') { const t = d.querySelector('textarea'); t.select(); (navigator.clipboard?.writeText(t.value) || Promise.reject()).then(() => toast('Kopiert ✓'), () => { document.execCommand('copy'); toast('Kopiert ✓'); }); }
   };
 }
@@ -768,7 +1063,7 @@ function dlgAmount(kind, id){
   formDlg((ICON[id] || '') + ' ' + esc(x.name), `<div class="t2">Geplant: <b>${eur(x.soll)}</b></div>
     <label class="field">Betrag<input class="num" id="fA" inputmode="decimal" placeholder="${numIn(x.soll)}" value="${x.ist != null ? numIn(x.ist) : ''}"></label>
     <div class="muted" style="font-size:13px">Mehrere Beträge? Einfach addieren: 55+62,40+48</div>
-    <label class="field">${kind === 'inc' ? 'Eingegangen am' : 'Abgebucht am'}<input type="date" id="fDt" value="${r0.dates?.[id] || (kind === 'inc' && id === 'inc-gehalt' ? incDate(ui.month) : defDate(ui.month))}"></label>
+    <label class="field">${kind === 'inc' ? 'Eingegangen am' : 'Abgebucht am'}<input type="date" id="fDt" value="${r0.dates?.[id] || (kind === 'inc' && id === 'inc-gehalt' ? incDate(ui.month) : x.day ? dueDateOf(ui.month, x.day) : defDate(ui.month))}"></label>
     ${x.ist != null ? '<button class="link" data-dlg="untick" style="justify-self:start">Haken entfernen</button>' : ''}`, 'Speichern', (d, act) => {
     const r = ensureRec(ui.month), key = kind === 'inc' ? 'incomeIst' : 'expenseIst';
     if (act === 'untick') { delete r[key][id]; delete r.dates[id]; return; }
@@ -852,12 +1147,22 @@ document.addEventListener('toggle', e => {
 }, true);
 
 const A = {
+  carTab: d => { ui.carTab = d.k; },
+  careDo: () => { careDoDlg(); return false; },
+  careArea: d => { careAreaDlg(S.car.care.areas.find(a => a.id === d.id)); return false; },
+  careAreaAdd: () => { careAreaDlg(null); return false; },
+  careDel: d => { if (!confirm('Pflege-Eintrag löschen?')) return false; const l = S.car.care.log.find(x => x.id === d.id); (l.photos || []).forEach(fileDelete); S.car.care.log = S.car.care.log.filter(x => x.id !== d.id); },
+  docAdd: () => { docAddDlg(); return false; },
+  docDel: d => { const doc = S.car.docs.find(x => x.id === d.id); if (!confirm(`„${doc.title}“ löschen?`)) return false; (doc.files || []).forEach(fileDelete); S.car.docs = S.car.docs.filter(x => x.id !== d.id); },
+  openFile: d => { openFile(d.id); return false; },
+  carReport: () => { printReport(); return false; },
   tab: d => { ui.tab = d.k; localStorage.setItem(KEY + ':tab', d.k); window.scrollTo({ top:0 }); },
   mPrev: () => { ui.month = addYM(ui.month, -1); },
   mNext: () => { ui.month = addYM(ui.month, 1); },
   tick: d => { const r = ensureRec(ui.month), key = d.k === 'inc' ? 'incomeIst' : 'expenseIst';
     if (r[key][d.id] != null) { delete r[key][d.id]; delete r.dates[d.id]; return; }
-    r.dates[d.id] = d.id === 'inc-gehalt' ? incDate(ui.month) : defDate(ui.month);
+    const xi = (d.k === 'inc' ? calc(ui.month).inc : calc(ui.month).exp).find(x => x.id === d.id);
+    r.dates[d.id] = d.id === 'inc-gehalt' ? incDate(ui.month) : xi && xi.day ? dueDateOf(ui.month, xi.day) : defDate(ui.month);
     r[key][d.id] = (d.k === 'inc' ? calc(ui.month).inc : calc(ui.month).exp).find(x => x.id === d.id).soll; },
   editAmt: d => { dlgAmount(d.k, d.id); return false; },
   dlgExtra: () => { dlgExtra(); return false; },
@@ -940,14 +1245,14 @@ function applyPlan(p, fresh){
       .concat(oldItems.filter(o => !p.car.items.some(i => i.id === o.id))) };
 }
 async function importCode(code, force){
-  let payload; try { payload = await decodeCode(code); if (!payload.data || !payload.data.expenses) throw 0; } catch(e) { toast('Link ungültig'); return; }
+  let payload; try { payload = await decodeCode(code); if (!payload.patch && (!payload.data || !payload.data.expenses)) throw 0; } catch(e) { toast('Link ungültig'); return; }
   const seen = (localStorage.getItem(KEY + ':imports') || '').split(',').filter(Boolean);
   if (!force && seen.includes(payload.id)) return;
-  const fresh = !!S.template || !Object.keys(S.months).length;
-  applyPlan(payload.data, fresh);
+  const fresh = !payload.patch && (!!S.template || !Object.keys(S.months).length);
+  if (payload.patch) applyPatch(payload.patch); else applyPlan(payload.data, fresh);
   if (!seen.includes(payload.id)) seen.push(payload.id);
   localStorage.setItem(KEY + ':imports', seen.join(','));
-  ui.month = null; save(); render(); toast(fresh ? 'Deine Daten sind geladen ✓' : 'Planung aktualisiert ✓');
+  ui.month = null; save(); render(); toast(fresh ? 'Deine Daten sind geladen ✓' : payload.patch ? (payload.note || 'Daten von Claude eingetragen ✓') : 'Planung aktualisiert ✓');
 }
 
 /* ================= Kalender (ICS) ================= */
@@ -968,6 +1273,15 @@ function buildICS(){
     `SUMMARY:${icsEsc(day === payday() - 1 ? '💶 Morgen kommt das Gehalt – Monat abschließen' : '💶 Monats-Check: Abbuchungen abhaken')}`, `DESCRIPTION:${icsEsc('Kontoauszug öffnen, Abbuchungen abhaken, Monat abschließen. Danach Backup speichern.' + link)}`,
     'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:Monats-Check', 'END:VALARM', 'END:VEVENT']);
   S.debts.filter(d => d.withdrawUntil && TODAY <= d.withdrawUntil).forEach(d => allDay('frist-' + d.id, d.withdrawUntil, '⏳ Widerrufsfrist endet: ' + d.name, 'Letzter Tag für den Widerruf.', ['-P1DT15H', '-PT15H']));
+  carExtras();
+  const cn = careNext();
+  if (cn) { const due = S.car.care.areas.filter(a => careDue(a).next <= addDays(cn.d.next, 7)); allDay('pflege-' + cn.d.next, cn.d.next < TODAY ? TODAY : cn.d.next, '🧼 Autopflege fällig', due.map(a => a.icon + ' ' + a.name + (a.product ? ' – ' + a.product : '')).join('\n'), ['-PT15H']); }
+  S.car.care.log.forEach(l => allDay('pflege-log-' + l.id, l.date, '✓ Autopflege erledigt', l.areas.map(a => a.name).join(', '), []));
+  S.expenses.filter(e => e.active !== false && e.day).forEach(e => {
+    const day = Math.min(31, Math.max(1, Math.round(e.day))); let first = TODAY.slice(0, 8) + String(day).padStart(2, '0'); if (first < TODAY) first = addMonths(first, 1);
+    ev.push(['BEGIN:VEVENT', `UID:abbuchung-${e.id}@mein-geld`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(first)}`, `DTEND;VALUE=DATE:${icsDate(addDays(first, 1))}`, `RRULE:FREQ=MONTHLY;BYMONTHDAY=${day}`,
+      `SUMMARY:${icsEsc((e.type === 'ruecklage' ? '🐷 Rücklage: ' : '💸 Abbuchung: ') + e.name)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT']);
+  });
   S.car.items.forEach(i => {
     const d = itemDue(i);
     allDay('wartung-' + i.id, d.eff, (ICON[i.id] || '🔧') + ' ' + S.car.name + ': ' + i.name, (i.info || '') + (d.dueKm != null ? `\nSpätestens bei ${KM(d.dueKm)}.` : '') + '\nNach dem Termin in der App „Erledigt“ antippen.', ['-P13DT15H', '-PT15H']);
@@ -1077,6 +1391,7 @@ async function syncNow(manual){
     }
     if (!remote || JSON.stringify(remote.stamps || {}) !== JSON.stringify(S.stamps || {}) ) await syncPush(k, S);
     syncState.at = Date.now(); syncState.err = '';
+    fileUploadPending();
     if (manual) { toast('Abgeglichen ✓'); render(); }
   } catch (e) {
     syncState.err = navigator.onLine ? 'Abgleich fehlgeschlagen' : 'offline';
