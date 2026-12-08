@@ -7,10 +7,11 @@ module.exports = async (req, res) => {
   if (!/^[A-Za-z0-9_-]{12,40}$/.test(id)) { res.statusCode = 400; return res.end('Ungültige Anfrage'); }
   const path = `drop/${id}.txt`;
   try {
-    if (q.c) {
+    const body = req.method === 'POST' ? (typeof req.body === 'string' ? req.body : Buffer.isBuffer(req.body) ? req.body.toString('utf8') : '') : '';
+    if (q.c || req.method === 'POST') {
       if (!process.env.DROP_TOKEN || q.t !== process.env.DROP_TOKEN) { res.statusCode = 403; return res.end('Nicht erlaubt'); }
-      const c = String(q.c);
-      if (c.length > 15000 || !/^[A-Za-z0-9_-]+$/.test(c)) { res.statusCode = 400; return res.end('Ungültige Daten'); }
+      const c = String(q.c || body).trim();
+      if (c.length > 400000 || !/^[A-Za-z0-9_-]+$/.test(c)) { res.statusCode = 400; return res.end('Ungültige Daten'); }
       await put(path, c, { access: 'private', addRandomSuffix: false, allowOverwrite: true, contentType: 'text/plain' });
       return res.end('ok');
     }
