@@ -312,9 +312,9 @@ const subsTotal = () => r2(sum(S.subs.filter(s => s.active), subMonthly));
 function currentPlan(m){
   return {
     incomes: S.incomes.filter(i => !i.from || i.from <= m).map(i => ({ id:i.id, name:i.name, amount:Number(i.amount)||0, variable:!!i.variable, note:i.note||'' })),
-    expenses: S.expenses.filter(e => e.active !== false).map(e => ({
+    expenses: S.expenses.filter(e => e.active !== false && (!e.until || e.until >= m) && (!e.from || e.from <= m)).map(e => ({
       id:e.id, name:e.name, cat:e.cat, type:e.type, note:e.note||'',
-      amount: e.fromSubs ? subsTotal() : (Number(e.amount)||0), debt:e.debt||null, pot:e.pot||null, fromSubs:!!e.fromSubs, day:e.day||null }))
+      amount: e.fromSubs ? subsTotal() : (Number(e.amounts?.[m] ?? e.amount)||0), debt:e.debt||null, pot:e.pot||null, fromSubs:!!e.fromSubs, day:e.day||null }))
   };
 }
 const rec = m => S.months[m] || {};
@@ -358,7 +358,7 @@ function debtStatus(d){
   let regular = 0, extra = 0, lastExtra = null;
   for (const m of Object.keys(S.months).sort()) {
     const r = S.months[m];
-    if (r.closed) regular += sum(planFor(m).expenses.filter(e => e.debt === d.id), e => r.expenseIst?.[e.id] ?? e.amount);
+    regular += sum(planFor(m).expenses.filter(e => e.debt === d.id), e => r.expenseIst?.[e.id] ?? (r.closed ? e.amount : 0));
     const ps = (r.payments || []).filter(p => p.debt === d.id);
     if (ps.length) { extra += sum(ps, p => p.amount); lastExtra = m; }
   }
