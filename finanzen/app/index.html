@@ -435,8 +435,10 @@ function render(){
   $('#banner').innerHTML = errBox + hint + (S.template && !ui.importErr ? `<div class="banner"><b>👋 Willkommen!</b> Öffne den privaten Link von Claude, damit deine Daten geladen werden – oder füge ihn hier ein:<textarea id="linkIn" placeholder="Link hier einfügen" style="margin-top:8px;min-height:44px"></textarea><div><button class="primary" data-act="pasteLink">Daten laden</button><button data-act="pasteClip">📋 Aus Zwischenablage</button></div></div>` : '');
   document.querySelector('.wrap').classList.toggle('wide', ui.tab === 'month');
   setTimeout(() => { if (ui.tab === 'car') hydrateThumbs(); }, 0);
-  $('#main').innerHTML = ({ month:vMonth, car:vCar, settings:vSettings })[ui.tab]();
+  try { $('#main').innerHTML = ({ month:vMonth, car:vCar, settings:vSettings })[ui.tab](); }
+  catch (e) { console.error(e); $('#main').innerHTML = `<div class="card" style="background:var(--bad-bg)"><b>⚠︎ Anzeige-Fehler</b><p style="font-size:13px">Bitte Screenshot an Claude schicken:</p><pre style="white-space:pre-wrap;font-size:11px">${esc(String(e && (e.stack || e.message) || e)).slice(0, 900)}</pre></div>`; }
 }
+window.addEventListener('error', e => { const m = $('#main'); if (m && !m.innerHTML.trim()) m.innerHTML = `<div class="card" style="background:var(--bad-bg)"><b>⚠︎ Fehler</b><pre style="white-space:pre-wrap;font-size:11px">${esc(String(e.message) + ' @' + e.lineno)}</pre></div>`; });
 
 const sortedDebts = () => [...S.debts].sort((a,b) => (a.priority||9) - (b.priority||9));
 function suggestion(c){
@@ -1237,8 +1239,8 @@ const A = {
   export: () => { const b = new Blob([JSON.stringify(S, null, 2)], { type:'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'mein-geld-backup-' + TODAY + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return false; },
   import: () => { $('#importFile').click(); return false; },
   reset: () => { if (!confirm('Wirklich alles zurücksetzen? Vorher Backup speichern!')) return false; localStorage.removeItem(KEY + ':sync'); S = seed(); ui.month = null; },
-  pasteClip: async () => { try { const t = await navigator.clipboard.readText(); const m = t.match(/[#&]d=([A-Za-z0-9_-]+)/); if (!m) { toast('In der Zwischenablage ist kein Link von Claude'); return false; } await importCode(m[1], true); } catch(e) { toast('Bitte Link ins Feld einfügen'); } return false; },
-  pasteLink: () => { const v = [...document.querySelectorAll('#linkIn')].map(x => x.value).join('').replace(/\s+/g, ''); const m = v.match(/[#&]d=([A-Za-z0-9_-]+)/) || v.match(/^([zj][A-Za-z0-9_-]{20,})$/); if (!m) { toast('Kein gültiger Link'); return false; } importCode(m[1], true); return false; },
+  pasteClip: async () => { try { const t = (await navigator.clipboard.readText()).replace(/\s+/g, ''); const k = t.match(/[#&]k=([A-Za-z0-9_-]{12,40})\.([A-Za-z0-9_-]{40,})/); const m = t.match(/[#&]d=([A-Za-z0-9_-]+)/); if (k) await importDrop(k[1], k[2], true); else if (m) await importCode(m[1], true); else toast('In der Zwischenablage ist kein Link von Claude'); } catch(e) { toast('Bitte Link ins Feld einfügen'); } return false; },
+  pasteLink: () => { const v = [...document.querySelectorAll('#linkIn')].map(x => x.value).join('').replace(/\s+/g, ''); const k = v.match(/[#&]k=([A-Za-z0-9_-]{12,40})\.([A-Za-z0-9_-]{40,})/); if (k) { importDrop(k[1], k[2], true); return false; } const m = v.match(/[#&]d=([A-Za-z0-9_-]+)/) || v.match(/^([zj][A-Za-z0-9_-]{20,})$/); if (!m) { toast('Kein gültiger Link'); return false; } importCode(m[1], true); return false; },
 
 };
 document.addEventListener('click', e => {
@@ -1274,7 +1276,21 @@ function applyPlan(p, fresh){
       .concat(oldItems.filter(o => !p.car.items.some(i => i.id === o.id))) };
 }
 async function importCode(code, force){
-  let payload; try { payload = await decodeCode(code); if (!payload.patch && (!payload.data || !payload.data.expenses)) throw 0; } catch(e) { ui.importErr = true; render(); return; }
+  let payload; try { payload = await decodeCode(code); } catch(e) { payload = null; }
+  return importPayload(payload, force);
+}
+async function importDrop(id, keyB64, force){
+  let payload = null;
+  try {
+    const r = await fetch('api/drop?id=' + encodeURIComponent(id), { cache: 'no-store' }); if (!r.ok) throw new Error('drop ' + r.status);
+    const all = unb64u((await r.text()).trim());
+    const key = await crypto.subtle.importKey('raw', unb64u(keyB64), 'AES-GCM', false, ['decrypt']);
+    payload = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12))));
+  } catch(e) { console.warn(e); }
+  return importPayload(payload, force);
+}
+async function importPayload(payload, force){
+  if (!payload || (!payload.patch && (!payload.data || !payload.data.expenses))) { ui.importErr = true; render(); return; }
   ui.importErr = false;
   const seen = (localStorage.getItem(KEY + ':imports') || '').split(',').filter(Boolean);
   if (!force && seen.includes(payload.id)) return;
@@ -1460,7 +1476,8 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 render();
 if (S.settings.calOn) calSchedule();
 const hashCode = location.hash.match(/[#&]d=([A-Za-z0-9_-]+)/);
-if (hashCode) importCode(hashCode[1]);
+const hashDrop = location.hash.match(/[#&]k=([A-Za-z0-9_-]{12,40})\.([A-Za-z0-9_-]{40,})/);
+if (hashDrop) importDrop(hashDrop[1], hashDrop[2]); else if (hashCode) importCode(hashCode[1]);
 </script>
 </body>
 </html>
