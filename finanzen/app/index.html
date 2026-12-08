@@ -666,6 +666,15 @@ async function fileUpload(meta){
 }
 async function fileLoad(meta){
   const local = await FDB.get(meta.id); if (local) return local;
+  if (meta.drop) {
+    try {
+      const r = await fetch('api/drop?id=' + encodeURIComponent(meta.drop.id), { cache:'no-store' }); if (!r.ok) throw 0;
+      const all = unb64u((await r.text()).trim());
+      const key = await crypto.subtle.importKey('raw', unb64u(meta.drop.k), 'AES-GCM', false, ['decrypt']);
+      const buf = await crypto.subtle.decrypt({ name:'AES-GCM', iv: all.slice(0, 12) }, key, all.slice(12));
+      const rec = { type: meta.type, buf }; await FDB.put(meta.id, rec); return rec;
+    } catch(e) { if (!meta.up) return null; }
+  }
   const secret = syncSecret(); if (!secret || !meta.up) return null;
   const k = await syncKeys(secret), r = await fetch(`api/file?id=${k.id}&f=${meta.id}`, { cache:'no-store' }); if (!r.ok) return null;
   const all = new Uint8Array(await r.arrayBuffer());
