@@ -84,6 +84,11 @@ button.x{border:0;background:none;color:var(--muted);padding:4px 8px;font-size:1
 .sbar b{font-size:17px;color:var(--text);font-variant-numeric:tabular-nums}
 .sbar b.good{color:var(--good)} .sbar b.warn{color:var(--warn)} .sbar b.bad{color:var(--bad)} .sbar b.pos{color:var(--good)}
 .toast{bottom:90px !important}
+.fcr{display:grid;grid-template-columns:62px minmax(0,1fr) 78px;gap:10px;align-items:center;padding:4px 0;font-size:14px}
+.fcr b{text-align:right;font-variant-numeric:tabular-nums}
+.fcb{height:12px;background:var(--surface-2);border-radius:4px;overflow:hidden}
+.fcb span{display:block;height:100%;background:var(--inc);border-radius:0 4px 4px 0}
+.fcb span.low{background:#d99a00} .fcb span.neg{background:var(--bad)}
 .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;background:var(--surface-2);border-radius:14px;margin-bottom:12px}
 .seg button{border:0;background:transparent;border-radius:10px;padding:9px 4px;font-size:14px;font-weight:600;color:var(--text-2)}
 .seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(0,0,0,.08)}
@@ -426,7 +431,8 @@ function render(){
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent), standalone = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
   const hint = !S.template && APP_URL && !standalone && !localStorage.getItem(KEY + ':hint')
     ? `<div class="banner"><b>📲 Als App installieren:</b> ${isIOS ? 'Unten auf <b>Teilen</b> ⬆︎ tippen → <b>„Zum Home-Bildschirm“</b>.' : /Macintosh/.test(navigator.userAgent) ? 'In Safari oben im Menü <b>Ablage → „Zum Dock hinzufügen“</b>.' : 'Im Browser-Menü „Zum Startbildschirm hinzufügen“ wählen.'} Danach öffnest du „Mein Geld“ wie eine normale App.<div><button data-act="hintOk">Erledigt</button></div></div>` : '';
-  $('#banner').innerHTML = hint + (S.template ? `<div class="banner"><b>👋 Willkommen!</b> Öffne den privaten Link von Claude, damit deine Daten geladen werden – oder füge ihn hier ein:<textarea id="linkIn" placeholder="Link hier einfügen" style="margin-top:8px;min-height:44px"></textarea><div><button class="primary" data-act="pasteLink">Daten laden</button><button data-act="import">Backup laden</button></div></div>` : '');
+  const errBox = ui.importErr ? `<div class="banner" style="background:var(--bad-bg)"><b>⚠︎ Der Link ist nicht vollständig angekommen.</b> Halte den Link in der Claude-App gedrückt → <b>„Link kopieren“</b>, dann hier einfügen:<textarea id="linkIn" placeholder="Link hier einfügen" style="margin-top:8px;min-height:44px"></textarea><div><button class="primary" data-act="pasteLink">Daten laden</button><button data-act="pasteClip">📋 Aus Zwischenablage</button></div></div>` : '';
+  $('#banner').innerHTML = errBox + hint + (S.template && !ui.importErr ? `<div class="banner"><b>👋 Willkommen!</b> Öffne den privaten Link von Claude, damit deine Daten geladen werden – oder füge ihn hier ein:<textarea id="linkIn" placeholder="Link hier einfügen" style="margin-top:8px;min-height:44px"></textarea><div><button class="primary" data-act="pasteLink">Daten laden</button><button data-act="pasteClip">📋 Aus Zwischenablage</button></div></div>` : '');
   document.querySelector('.wrap').classList.toggle('wide', ui.tab === 'month');
   setTimeout(() => { if (ui.tab === 'car') hydrateThumbs(); }, 0);
   $('#main').innerHTML = ({ month:vMonth, car:vCar, settings:vSettings })[ui.tab]();
@@ -516,6 +522,7 @@ function vMonth(){
     <div class="line"><span><span class="dot" style="--c:var(--inc)"></span>🔧 Auto-Rücklage</span><b class="pos">${eur(potStatus(S.pots[0]).balance)}</b></div>
     <div class="line"><span><span class="dot" style="--c:var(--inc)"></span>🐷 Gespart / anderes Konto</span><b class="pos">${eur(savedTotal)}</b></div>
   </div>
+  ${forecastCard(m)}
 
 
     ${next ? `<div class="card o8" data-act="tab" data-k="car" style="cursor:pointer"><h2>Auto <small>Alle Termine ›</small></h2>
@@ -560,6 +567,25 @@ function vMonth(){
 }
 function savingsTotal(upTo){
   return sum(Object.keys(S.months).filter(m => m <= upTo), m => sum(S.months[m].savings || [], x => x.amount));
+}
+function forecastCard(m){
+  const rows = []; let pot = potStatus(S.pots[0]).balance;
+  for (let k = 0; k < 6; k++) {
+    const mm = addYM(m, k), c = calc(mm);
+    if (!c.closed) pot += sum(c.exp.filter(e => e.pot), e => e.eff);
+    rows.push({ m: mm, c, pot });
+  }
+  const max = Math.max(1, ...rows.map(r => Math.abs(r.c.closing)));
+  const spk = S.debts.find(d => d.kind === 'einmalig' && !debtStatus(d).done), spkS = spk && debtStatus(spk);
+  const spkAt = spkS && spkS.remaining ? rows.find(r => r.c.free >= spkS.remaining) : null;
+  const last = rows.at(-1);
+  return `<div class="card o7"><h2>📈 Prognose <small>Kontostand jeweils am Monatsende</small></h2>
+    ${rows.map(r => `<div class="fcr"><span>${MS[+r.m.slice(5,7)-1]} ${r.m.slice(2,4)}${r.c.closed ? ' ✓' : ''}</span><span class="fcb"><span class="${r.c.closing < 0 ? 'neg' : r.c.closing < r.c.target ? 'low' : ''}" style="width:${Math.abs(r.c.closing) / max * 100}%"></span></span><b>${eur0(r.c.closing)}</b></div>`).join('')}
+    <div class="line" style="margin-top:6px"><span class="t2">Pro Monat übrig (Plan)</span><b>${eur0(calc(addYM(m, 1)).resultSoll)}</b></div>
+    <div class="line"><span class="t2">🔧 Auto-Rücklage in 6 Monaten</span><b class="pos">${eur0(last.pot)}</b></div>
+    ${spkAt ? `<div class="line"><span class="t2">${esc(spk.name)} ablösbar ab</span><b>${ymLabel(spkAt.m)}</b></div>` : ''}
+    <div class="muted" style="font-size:12px;margin-top:4px">Offene Monate rechnen mit deinen Plan-Werten, ohne Extras. Puffer-Ziel ${eur0(S.settings.bufferTarget)}.</div>
+  </div>`;
 }
 function cdShort(d){
   if (d.days < 0) return 'überfällig';
@@ -948,6 +974,8 @@ function vSettings(){
   </div></details>
 
   <details ${ui.open.has('s-save')?'open':''} data-id="s-save"><summary>Sichern & an Claude schicken</summary><div class="grid">
+    <div class="field">Link von Claude einfügen (neue Daten)<textarea id="linkIn" placeholder="Link hier einfügen" style="min-height:44px"></textarea></div>
+    <div class="grid g2"><button class="primary" data-act="pasteLink">Daten laden</button><button data-act="pasteClip">📋 Aus Zwischenablage</button></div>
     <button class="block" data-act="report">📋 Monatsbericht für Claude kopieren</button>
     <button class="block" data-act="export">⬇︎ Backup speichern</button>
     <button class="block" data-act="import">⬆︎ Backup laden</button>
@@ -1209,7 +1237,8 @@ const A = {
   export: () => { const b = new Blob([JSON.stringify(S, null, 2)], { type:'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'mein-geld-backup-' + TODAY + '.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); return false; },
   import: () => { $('#importFile').click(); return false; },
   reset: () => { if (!confirm('Wirklich alles zurücksetzen? Vorher Backup speichern!')) return false; localStorage.removeItem(KEY + ':sync'); S = seed(); ui.month = null; },
-  pasteLink: () => { const v = ($('#linkIn')?.value || '').trim(); const m = v.match(/[#&]d=([A-Za-z0-9_-]+)/) || v.match(/^([zj][A-Za-z0-9_-]{20,})$/); if (!m) { toast('Kein gültiger Link'); return false; } importCode(m[1], true); return false; },
+  pasteClip: async () => { try { const t = await navigator.clipboard.readText(); const m = t.match(/[#&]d=([A-Za-z0-9_-]+)/); if (!m) { toast('In der Zwischenablage ist kein Link von Claude'); return false; } await importCode(m[1], true); } catch(e) { toast('Bitte Link ins Feld einfügen'); } return false; },
+  pasteLink: () => { const v = [...document.querySelectorAll('#linkIn')].map(x => x.value).join('').replace(/\s+/g, ''); const m = v.match(/[#&]d=([A-Za-z0-9_-]+)/) || v.match(/^([zj][A-Za-z0-9_-]{20,})$/); if (!m) { toast('Kein gültiger Link'); return false; } importCode(m[1], true); return false; },
 
 };
 document.addEventListener('click', e => {
@@ -1228,7 +1257,7 @@ $('#importFile').addEventListener('change', async e => {
 });
 /* ================= Import per privatem Link ================= */
 async function decodeCode(code){
-  const t = code[0]; let b = code.slice(1).replace(/-/g, '+').replace(/_/g, '/'); b += '='.repeat((4 - b.length % 4) % 4);
+  code = code.replace(/[^A-Za-z0-9_-]/g, ''); const t = code[0]; let b = code.slice(1).replace(/-/g, '+').replace(/_/g, '/'); b += '='.repeat((4 - b.length % 4) % 4);
   const bin = Uint8Array.from(atob(b), c => c.charCodeAt(0));
   if (t === 'z') return JSON.parse(await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text());
   return JSON.parse(new TextDecoder().decode(bin));
@@ -1245,14 +1274,16 @@ function applyPlan(p, fresh){
       .concat(oldItems.filter(o => !p.car.items.some(i => i.id === o.id))) };
 }
 async function importCode(code, force){
-  let payload; try { payload = await decodeCode(code); if (!payload.patch && (!payload.data || !payload.data.expenses)) throw 0; } catch(e) { toast('Link ungültig'); return; }
+  let payload; try { payload = await decodeCode(code); if (!payload.patch && (!payload.data || !payload.data.expenses)) throw 0; } catch(e) { ui.importErr = true; render(); return; }
+  ui.importErr = false;
   const seen = (localStorage.getItem(KEY + ':imports') || '').split(',').filter(Boolean);
   if (!force && seen.includes(payload.id)) return;
-  const fresh = !payload.patch && (!!S.template || !Object.keys(S.months).length);
-  if (payload.patch) applyPatch(payload.patch); else applyPlan(payload.data, fresh);
+  const fresh = !!S.template && !!payload.data;
+  if (payload.data && (fresh || !payload.patch)) applyPlan(payload.data, fresh || !Object.keys(S.months).length);
+  if (payload.patch) { if (S.template) { toast('Bitte zuerst deinen Daten-Link öffnen'); return; } applyPatch(payload.patch); }
   if (!seen.includes(payload.id)) seen.push(payload.id);
   localStorage.setItem(KEY + ':imports', seen.join(','));
-  ui.month = null; save(); render(); toast(fresh ? 'Deine Daten sind geladen ✓' : payload.patch ? (payload.note || 'Daten von Claude eingetragen ✓') : 'Planung aktualisiert ✓');
+  ui.month = null; save(); render(); toast(payload.note || (fresh ? 'Deine Daten sind geladen ✓' : 'Daten von Claude eingetragen ✓'));
 }
 
 /* ================= Kalender (ICS) ================= */
