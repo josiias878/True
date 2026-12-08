@@ -84,6 +84,8 @@ button.x{border:0;background:none;color:var(--muted);padding:4px 8px;font-size:1
 .sbar b{font-size:17px;color:var(--text);font-variant-numeric:tabular-nums}
 .sbar b.good{color:var(--good)} .sbar b.warn{color:var(--warn)} .sbar b.bad{color:var(--bad)} .sbar b.pos{color:var(--good)}
 .toast{bottom:90px !important}
+.autokonto{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px;padding:12px 14px;border-radius:14px;background:var(--good-bg);cursor:pointer}
+.autokonto .ak-big{font-size:26px;font-weight:750;color:var(--good);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .fcr{display:grid;grid-template-columns:62px minmax(0,1fr) 78px;gap:10px;align-items:center;padding:4px 0;font-size:14px}
 .fcr b{text-align:right;font-variant-numeric:tabular-nums}
 .fcb{height:12px;background:var(--surface-2);border-radius:4px;overflow:hidden}
@@ -709,6 +711,13 @@ function vCar(){
   const head = `<div class="card">
     <h2 style="display:block">${esc(S.car.name)}<small style="display:block;margin-top:2px">${esc(S.car.details)}</small></h2>
     <div class="line"><span>Kilometerstand</span><button class="link" data-act="dlgKm">${now ? KM(now.km) + (now.estimated ? ' (geschätzt)' : '') : 'eintragen'}</button></div>
+    ${(() => { const pot = S.pots[0]; if (!pot) return ''; const bal = potStatus(pot).balance;
+      const monthly = sum(currentPlan(addYM(focusMonth(), 1)).expenses.filter(e => e.pot === pot.id), e => e.amount);
+      let in6 = bal; for (let k = 0; k < 6; k++) { const c = calc(addYM(focusMonth(), k)); if (!c.closed) in6 += sum(c.exp.filter(e => e.pot === pot.id && e.ist == null), e => e.eff); }
+      return `<div class="autokonto" data-act="dlgPotSet" role="button">
+        <div><div class="t2" style="font-size:13px">🔧 Auf deinem Auto-Konto</div><div class="ak-big">${eur(bal)}</div>
+        <div class="muted" style="font-size:12px">${monthly ? '+ ' + eur0(monthly) + ' jeden Monat · in 6 Monaten ca. ' + eur0(in6) : ''}</div></div>
+        <span class="muted" style="font-size:12px;text-align:right">antippen zum<br>Aktualisieren</span></div>`; })()}
     ${S.car.handoverKm == null ? `<div class="tip warn">Bitte den <b>km-Stand bei Übergabe</b> eintragen – dann rechne ich auch nach Kilometern.<div style="margin-top:8px"><button data-act="dlgKm">km-Stand eintragen</button></div></div>` : ''}
     <button class="block" data-act="carReport" style="margin-top:10px">📄 Fahrzeug-Nachweis für Käufer (PDF)</button>
   </div>
