@@ -370,7 +370,7 @@ function debtStatus(d){
 }
 function potStatus(p){
   let inflow = 0;
-  for (const m of Object.keys(S.months)) { const r = S.months[m]; if (r.closed) inflow += sum(planFor(m).expenses.filter(e => e.pot === p.id), e => r.expenseIst?.[e.id] ?? e.amount); }
+  for (const m of Object.keys(S.months)) { const r = S.months[m]; inflow += sum(planFor(m).expenses.filter(e => e.pot === p.id), e => r.expenseIst?.[e.id] ?? (r.closed ? e.amount : 0)); }
   const wd = sum(p.withdrawals, w => w.amount);
   const carCosts = p.id === 'pot-auto' ? sum(S.car.items.flatMap(i => i.history), h => h.fromPot ? h.cost : 0) : 0;
   return { inflow, wd, carCosts, balance: (Number(p.start)||0) + inflow - wd - carCosts };
@@ -521,7 +521,7 @@ function vMonth(){
     <div class="card o7">
     <h2>Schulden & Erspartes</h2>
     ${debts.map(d => { const s = debtStatus(d); return `<div class="line"><span><span class="dot" style="--c:var(--debt)"></span>${esc(d.name)}</span>${s.done ? '<span class="pill good">✓ erledigt</span>' : s.remaining == null ? `<span class="muted" style="font-size:14px">${eur0(s.rate)} / Monat</span>` : `<b>${eur(s.remaining)}</b>`}</div>`; }).join('')}
-    <div class="line"><span><span class="dot" style="--c:var(--inc)"></span>🔧 Auto-Rücklage</span><b class="pos">${eur(potStatus(S.pots[0]).balance)}</b></div>
+    <div class="line"><span><span class="dot" style="--c:var(--inc)"></span>🔧 Auto-Rücklage</span><button class="link pos" data-act="dlgPotSet" style="font-weight:700">${eur(potStatus(S.pots[0]).balance)}</button></div>
     <div class="line"><span><span class="dot" style="--c:var(--inc)"></span>🐷 Gespart / anderes Konto</span><b class="pos">${eur(savedTotal)}</b></div>
   </div>
   ${forecastCard(m)}
@@ -574,7 +574,7 @@ function forecastCard(m){
   const rows = []; let pot = potStatus(S.pots[0]).balance;
   for (let k = 0; k < 6; k++) {
     const mm = addYM(m, k), c = calc(mm);
-    if (!c.closed) pot += sum(c.exp.filter(e => e.pot), e => e.eff);
+    if (!c.closed) pot += sum(c.exp.filter(e => e.pot && e.ist == null), e => e.eff);
     rows.push({ m: mm, c, pot });
   }
   const max = Math.max(1, ...rows.map(r => Math.abs(r.c.closing)));
@@ -941,7 +941,7 @@ function vSettings(){
     <div class="sec">Auto-Rücklage</div>
     <div class="line"><span>Guthaben</span><b>${eur(potS.balance)}</b></div>
     ${pot.withdrawals.map(w => `<div class="line"><span class="t2">${dLabel(w.date)} · ${esc(w.note)}</span><span><b>−${eur(w.amount)}</b><button class="x" data-act="delWd" data-pot="${pot.id}" data-id="${w.id}">✕</button></span></div>`).join('')}
-    <button class="link" data-act="dlgWd">− Entnahme buchen (z. B. Kfz-Steuer)</button>
+    <div class="grid g2"><button data-act="dlgPotSet">✎ Kontostand eintragen</button><button data-act="dlgWd">− Entnahme buchen</button></div>
   </div></details>
 
   <details ${ui.open.has('s-rules')?'open':''} data-id="s-rules"><summary>Puffer, Start & Auto-Daten</summary><div class="grid g2">
@@ -1199,6 +1199,10 @@ const A = {
   dlgOne: () => { dlgOne(); return false; },
   dlgPay: () => { dlgPay(); return false; },
   dlgSave: () => { dlgSave(); return false; },
+  dlgPotSet: () => { const pot = S.pots[0], cur = potStatus(pot).balance;
+    formDlg('🔧 ' + esc(pot.name), `<div class="t2">Was steht laut Banking-App gerade auf dem Konto? Kleine Aufrundungen sind dann automatisch mit drin.</div><input class="num" id="fA" inputmode="decimal" value="${numIn(cur)}">`, 'Übernehmen', d => {
+      const v = parseAmount(d.querySelector('#fA').value); if (v == null || isNaN(v)) { toast('Bitte Betrag eintragen'); return false; }
+      pot.start = r2((Number(pot.start) || 0) + v - cur); toast('Auto-Rücklage: ' + eur(v) + ' ✓'); }); return false; },
   calSub: () => { calSubscribe(); return false; },
   syncOn: () => { syncEnable(); return false; },
   syncOff: () => { if (!confirm('Abgleich auf diesem Gerät beenden? Deine Daten bleiben hier gespeichert.')) return false; localStorage.removeItem(KEY + ':sync'); toast('Abgleich beendet'); },
