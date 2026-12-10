@@ -161,6 +161,8 @@ textarea{min-height:64px;resize:vertical;font-size:14px}
 .ed{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;border-top:1px solid var(--line);padding-top:10px !important;gap:6px;align-items:center;padding:5px 0}
 .ed.sub{grid-template-columns:96px minmax(0,1fr) 64px;border-top:1px solid var(--line);padding-top:10px}
 .ed > input:first-child{grid-column:1 / -1}
+.ed-int{grid-column:1 / -1;display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ed-int select{font-size:14px;padding:6px 8px}
 .ed > span:last-child{display:flex;justify-content:flex-end}
 .ed.off input{opacity:.5}
 .grid{display:grid;gap:10px} .g2{grid-template-columns:1fr 1fr}
@@ -311,10 +313,15 @@ const CATS = { wohnen:'Wohnen', auto:'Auto', alltag:'Alltag', digital:'Digitales
 /* ================= Finanz-Logik ================= */
 const subMonthly = s => s.interval === 'jahr' ? s.amount / 12 : s.amount;
 const subsTotal = () => r2(sum(S.subs.filter(s => s.active), subMonthly));
+function yearlyHit(e, m){
+  const bm = Number(e.billMonth) || 1, day = Number(e.day) || 1, pd = Math.min(28, Math.max(1, Math.round(S.settings.payday || 1)));
+  const pm = day >= pd ? bm : (bm === 1 ? 12 : bm - 1);
+  return Number(m.slice(5, 7)) === pm;
+}
 function currentPlan(m){
   return {
     incomes: S.incomes.filter(i => !i.from || i.from <= m).map(i => ({ id:i.id, name:i.name, amount:Number(i.amount)||0, variable:!!i.variable, note:i.note||'' })),
-    expenses: S.expenses.filter(e => e.active !== false && (!e.until || e.until >= m) && (!e.from || e.from <= m)).map(e => ({
+    expenses: S.expenses.filter(e => e.active !== false && (!e.until || e.until >= m) && (!e.from || e.from <= m) && (e.interval !== 'jahr' || yearlyHit(e, m))).map(e => ({
       id:e.id, name:e.name, cat:e.cat, type:e.type, note:e.note||'',
       amount: e.fromSubs ? subsTotal() : (Number(e.amounts?.[m] ?? e.amount)||0), debt:e.debt||null, pot:e.pot||null, fromSubs:!!e.fromSubs, day:e.day||null }))
   };
@@ -898,6 +905,22 @@ function upsertList(list, items, unionKeys){
     }
   }
 }
+function diffPatch(n, o){
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (o === undefined || o === null) return n;
+  if (Array.isArray(n)) {
+    if (!n.every(e => e && typeof e === 'object' && e.id)) return same(n, o) ? undefined : n;
+    const out = [];
+    for (const e of n) { const oe = Array.isArray(o) ? o.find(x => x && x.id === e.id) : null; if (!oe) { out.push(e); continue; } const d = diffPatch(e, oe); if (d) out.push({ ...d, id: e.id }); }
+    return out.length ? out : undefined;
+  }
+  if (n && typeof n === 'object') {
+    const out = {}; let any = false;
+    for (const k in n) { if (k === 'id') continue; if (same(n[k], o[k])) continue; const d = (n[k] && typeof n[k] === 'object' && o[k] && typeof o[k] === 'object') ? diffPatch(n[k], o[k]) : n[k]; if (d !== undefined) { out[k] = d; any = true; } }
+    return any ? out : undefined;
+  }
+  return same(n, o) ? undefined : n;
+}
 function applyPatch(p){
   ['incomes', 'expenses', 'subs', 'debts', 'pots'].forEach(k => p[k] && upsertList(S[k], p[k], ['withdrawals']));
   if (p.settings) Object.assign(S.settings, p.settings);
@@ -905,15 +928,7 @@ function applyPatch(p){
     carExtras(); const c = p.car;
     ['name', 'details', 'handoverDate', 'handoverKm', 'kmPerYear', 'handoverNote'].forEach(k => { if (c[k] !== undefined) S.car[k] = c[k]; });
     if (c.kmLog) upsertList(S.car.kmLog, c.kmLog, []);
-    if (c.items) {
-      upsertList(S.car.items, c.items, ['history']);
-      for (const n of c.items) {
-        const it = S.car.items.find(x => x.id === n.id); if (!it || n.nextDue || !n.history) continue;
-        it.history.sort((a, b) => a.date < b.date ? -1 : 1);
-        const last = it.history.at(-1); if (last) { const nd = addMonths(last.date, Number(it.intervalMonths) || 12); if (!it.nextDue || nd > it.nextDue || !it.snoozed) it.nextDue = nd; }
-        const withKm = [...it.history].reverse().find(h => h.km != null); if (withKm) it.lastKm = withKm.km;
-      }
-    }
+    if (c.items) { upsertList(S.car.items, c.items, ['history']); S.car.items.forEach(it => (it.history || []).sort((a, b) => a.date < b.date ? -1 : 1)); }
     if (c.docs) upsertList(S.car.docs, c.docs, ['files']);
     if (c.care) { if (c.care.areas) upsertList(S.car.care.areas, c.care.areas, []); if (c.care.log) upsertList(S.car.care.log, c.care.log, ['areas', 'photos']); }
   }
@@ -925,10 +940,12 @@ function edRow(coll, o, extra){
   return `<div class="ed ${o.active===false?'off':''}"><input value="${esc(o.name)}" data-ch="field" data-coll="${coll}" data-id="${o.id}" data-f="name" aria-label="Name">
     ${coll === 'expenses' ? `<input class="num" inputmode="numeric" placeholder="Tag" title="Abbuchungstag" value="${o.day ?? ''}" data-ch="field" data-coll="${coll}" data-id="${o.id}" data-f="day" data-k="numnull" aria-label="Abbuchungstag">` : '<span></span>'}
     ${o.fromSubs ? `<span class="t2" style="text-align:right;font-size:14px">${eur(subsTotal())}</span>` : `<input class="num" inputmode="decimal" value="${numIn(o.amount)}" data-ch="field" data-coll="${coll}" data-id="${o.id}" data-f="amount" data-k="num" aria-label="Betrag">`}
-    <span>${extra||''}</span></div>`;
+    <span>${extra||''}</span>
+    ${coll === 'expenses' && !o.fromSubs ? `<div class="ed-int"><select data-ch="field" data-coll="expenses" data-id="${o.id}" data-f="interval" aria-label="Rhythmus"><option value="monat" ${o.interval !== 'jahr' ? 'selected' : ''}>monatlich</option><option value="jahr" ${o.interval === 'jahr' ? 'selected' : ''}>jährlich</option></select>
+      ${o.interval === 'jahr' ? `<select data-ch="field" data-coll="expenses" data-id="${o.id}" data-f="billMonth" aria-label="Monat">${MN.map((n, i) => `<option value="${i+1}" ${Number(o.billMonth || 1) === i+1 ? 'selected' : ''}>im ${n}</option>`).join('')}</select>` : '<span></span>'}</div>` : ''}</div>`;
 }
 function vSettings(){
-  const base = currentPlan(S.settings.startMonth), expT = sum(base.expenses, e => e.amount);
+  const base = currentPlan(S.settings.startMonth), expT = sum(S.expenses.filter(e => e.active !== false && (!e.until || e.until >= focusMonth())), e => e.fromSubs ? subsTotal() : e.interval === 'jahr' ? (Number(e.amount) || 0) / 12 : (Number(e.amount) || 0));
   const spk = S.debts.find(d => d.kind === 'einmalig'), pot = S.pots[0], potS = potStatus(pot);
   return `<div class="settings">
   <details ${ui.open.has('s-plan')?'open':''} data-id="s-plan"><summary>Einnahmen & Ausgaben (Plan)</summary><div>
@@ -937,7 +954,7 @@ function vSettings(){
     ${S.incomes.map(i => edRow('incomes', i, `<button class="x" data-act="delColl" data-coll="incomes" data-id="${i.id}">✕</button>`)).join('')}
     ${S.incomes.filter(i => i.from).map(i => `<div class="muted" style="font-size:13px">${esc(i.name)}: ab ${ymLabel(i.from)}</div>`).join('')}
     <button class="link" data-act="addIncome">＋ Einnahme</button>
-    <div class="sec">Geld raus · ${eur(expT)} / Monat</div>
+    <div class="sec">Geld raus · Ø ${eur(expT)} / Monat</div>
     <div class="muted" style="font-size:12px">Kleines Feld = Tag der Abbuchung (z. B. 15), großes Feld = Betrag</div>
     ${S.expenses.map(e => edRow('expenses', e, `<button class="x" data-act="toggleExp" data-id="${e.id}" title="Pausieren">${e.active===false?'▶︎':'⏸'}</button>${e.fromSubs||e.debt||e.pot?'':`<button class="x" data-act="delColl" data-coll="expenses" data-id="${e.id}">✕</button>`}`)).join('')}
     <button class="link" data-act="addExpense">＋ Ausgabe</button>
@@ -1320,7 +1337,12 @@ async function importPayload(payload, force){
   if (!force && seen.includes(payload.id)) return;
   const fresh = !!S.template && !!payload.data;
   if (payload.data && (fresh || !payload.patch)) applyPlan(payload.data, fresh || !Object.keys(S.months).length);
-  if (payload.patch) { if (S.template) { toast('Bitte zuerst deinen Daten-Link öffnen'); return; } applyPatch(payload.patch); }
+  if (payload.patch) {
+    if (S.template) { toast('Bitte zuerst deinen Daten-Link öffnen'); return; }
+    const d = S.lastPatch ? diffPatch(payload.patch, S.lastPatch) : payload.patch;
+    if (d) applyPatch(d);
+    S.lastPatch = JSON.parse(JSON.stringify(payload.patch));
+  }
   if (!seen.includes(payload.id)) seen.push(payload.id);
   localStorage.setItem(KEY + ':imports', seen.join(','));
   ui.month = null; save(); render(); toast(payload.note || (fresh ? 'Deine Daten sind geladen ✓' : 'Daten von Claude eingetragen ✓'));
@@ -1330,6 +1352,7 @@ async function importPayload(payload, force){
 const icsEsc = t => String(t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\n/g, '\\n');
 function icsFold(line){ const cp = Array.from(line), out = []; let cur = ''; for (const ch of cp) { if (new TextEncoder().encode(cur + ch).length > 72) { out.push(cur); cur = ' ' + ch; } else cur += ch; } out.push(cur); return out.join('\r\n'); }
 const icsDate = s => s.replace(/-/g, '');
+function nextYearly(e, day){ let d = TODAY.slice(0, 5) + String(Number(e.billMonth) || 1).padStart(2, '0') + '-' + String(day).padStart(2, '0'); if (d < TODAY) d = addMonths(d, 12); return d; }
 function buildICS(){
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
   const ev = [], link = APP_URL ? '\n\nApp öffnen: ' + APP_URL : '';
@@ -1351,7 +1374,7 @@ function buildICS(){
   S.expenses.filter(e => e.active !== false && e.day).forEach(e => {
     const day = Math.min(31, Math.max(1, Math.round(e.day))); let first = TODAY.slice(0, 8) + String(day).padStart(2, '0'); if (first < TODAY) first = addMonths(first, 1);
     ev.push(['BEGIN:VEVENT', `UID:abbuchung-${e.id}@mein-geld`, `DTSTAMP:${stamp}`, `DTSTART;VALUE=DATE:${icsDate(first)}`, `DTEND;VALUE=DATE:${icsDate(addDays(first, 1))}`, `RRULE:FREQ=MONTHLY;BYMONTHDAY=${day}`,
-      `SUMMARY:${icsEsc((e.type === 'ruecklage' ? '🐷 Rücklage: ' : '💸 Abbuchung: ') + e.name)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT']);
+      `SUMMARY:${icsEsc((e.type === 'ruecklage' ? '🐷 Rücklage: ' : '💸 Abbuchung: ') + e.name)}`, 'TRANSP:TRANSPARENT', 'END:VEVENT'].map(l => e.interval === 'jahr' && l.startsWith('RRULE') ? `RRULE:FREQ=YEARLY;BYMONTH=${Number(e.billMonth) || 1};BYMONTHDAY=${day}` : l.startsWith('DTSTART') && e.interval === 'jahr' ? `DTSTART;VALUE=DATE:${icsDate(nextYearly(e, day))}` : l.startsWith('DTEND') && e.interval === 'jahr' ? `DTEND;VALUE=DATE:${icsDate(addDays(nextYearly(e, day), 1))}` : l));
   });
   S.car.items.forEach(i => {
     const d = itemDue(i);
