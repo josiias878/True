@@ -408,6 +408,10 @@ function kmNow(){
   const est = last.km + Math.max(0, daysBetween(last.date, TODAY)) * rate;
   return { km: est, last, estimated: last.date < TODAY };
 }
+const isQuick = it => !!it.intervalDays;
+const toWorkday = s => { const w = pISO(s).getDay(); return w === 6 ? addDays(s, 2) : w === 0 ? addDays(s, 1) : s; };
+const nextAfter = (it, date) => it.intervalDays ? (it.workday ? toWorkday(addDays(date, it.intervalDays)) : addDays(date, it.intervalDays)) : addMonths(date, Number(it.intervalMonths) || 12);
+const ivLabel = it => it.intervalDays ? (it.intervalDays % 15 ? 'alle ' + it.intervalDays + ' Tage' : 'alle ' + String(it.intervalDays / 30).replace('.', ',') + ' Mon.') : 'alle ' + it.intervalMonths + ' Mon.';
 function itemDue(it){
   const baseKm = it.lastKm ?? S.car.handoverKm;
   let dueKm = it.intervalKm && baseKm != null ? baseKm + Number(it.intervalKm) : null;
@@ -418,7 +422,7 @@ function itemDue(it){
   const byKm = kmDate && kmDate < it.nextDue && !it.dueKmAbs;
   const eff = byKm ? kmDate : it.nextDue;
   const days = daysBetween(TODAY, eff);
-  const status = days < 0 ? 'over' : (days <= 60 || (kmLeft != null && kmLeft <= 1500)) ? 'soon' : 'ok';
+  const status = days < 0 ? 'over' : (days <= (isQuick(it) ? 3 : 60) || (kmLeft != null && kmLeft <= 1500)) ? 'soon' : 'ok';
   const lastDate = it.history.at(-1)?.date || S.car.handoverDate;
   const span = Math.max(1, daysBetween(lastDate, eff)), elapsed = Math.min(span, Math.max(0, daysBetween(lastDate, TODAY)));
   const recentDone = it.history.length && daysBetween(it.history.at(-1).date, TODAY) <= 30;
@@ -460,6 +464,7 @@ function suggestion(c){
 
 /* ---------- Monat ---------- */
 const ICON = { 'inc-gehalt':'💼', 'inc-neben':'⏱️', 'ex-miete':'🏠', 'ex-strom':'⚡', 'ex-internet':'🌐', 'ex-kredit':'🚗', 'ex-sprit':'⛽',
+  'car-led-fahrer':'🔦', 'car-led-beifahrer':'🔦', 'car-led-hinten':'💡',
   'ex-vers':'🛡️', 'ex-paypal':'🅿️', 'ex-fitness':'🏋️', 'ex-handy':'📱', 'ex-autoruecklage':'🔧', 'ex-lebensmittel':'🛒', 'ex-freizeit':'🎉', 'ex-abos':'☁️', 'ex-afa':'🏛️',
   'car-oel':'🛢️', 'car-reifen':'🛞', 'car-zahnriemen':'⚙️', 'car-pollen':'🌬️', 'car-bremsfl':'🛑', 'car-hu':'📋', 'car-luft':'💨', 'car-zuend':'✨', 'car-getriebe':'🔩' };
 const TYPE_ICON = { inc:'💶', fix:'📄', variabel:'🛍️', ruecklage:'🐷', schulden:'💳' };
@@ -503,7 +508,7 @@ function vMonth(){
   if (!cl && sg.ok && c.closing >= c.target) tip = `<div class="tip">💡 Du kannst bis zu <b>${eur0(sg.amount)}</b> extra tilgen – am besten zuerst: <b>${esc(sg.target.name)}</b>.<div style="margin-top:8px"><button data-act="dlgPay">Sondertilgung buchen</button></div></div>`;
   const pct = Math.round(c.checked / c.lines * 100);
   const debts = sortedDebts();
-  const next = S.car.items.map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1)[0];
+  const next = S.car.items.filter(i => !isQuick(i)).map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1)[0];
   const savedTotal = savingsTotal(m);
   return `
   <div class="mgrid"><div class="mleft">
@@ -740,10 +745,24 @@ function vCar(){
   <div class="seg">${seg}</div>`;
   return head + ({ wartung: vCarService, pflege: vCarCare, docs: vCarDocs })[t]();
 }
+function quickCard(){
+  const q = S.car.items.filter(isQuick).map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1);
+  if (!q.length) return '';
+  const due = q.filter(x => x.d.days <= 0).length;
+  return `<div class="card"><h2>🔋 Laden & Licht-Check ${due ? `<span class="pill warn">${due} jetzt dran</span>` : '<span class="pill good">✓ Alles geladen</span>'}</h2>
+    ${q.map(({i, d}) => { const last = i.history.at(-1)?.date;
+      return `<div style="padding:10px 0;border-top:1px solid rgba(0,0,0,.07)">
+        <div style="display:flex;align-items:center;gap:8px;font-weight:600"><span class="dot" style="--c:${ST_C[d.status]}"></span><span>${ICON[i.id] || '🔋'} ${esc(i.name)}</span></div>
+        <div class="muted" style="font-size:13px;margin:3px 0 0 18px">${ivLabel(i)} · <b>${d.days < 0 ? 'seit ' + (-d.days) + ' Tagen fällig' : d.days === 0 ? 'heute dran' : 'nächstes Mal ' + dLabel(d.eff)}</b>${last ? ' · zuletzt ' + dLabel(last) : ''}</div>
+        ${i.info ? `<div class="muted" style="font-size:13px;margin:2px 0 0 18px">${esc(i.info)}</div>` : ''}
+        <div class="acts" style="margin-left:18px"><button class="${d.days <= 0 ? 'primary' : ''}" data-act="quickDone" data-id="${i.id}">✓ ${esc(i.doneLabel || 'Erledigt')}</button><button data-act="quickSnooze" data-id="${i.id}">+1 Woche</button><button data-act="carEdit" data-id="${i.id}" aria-label="Bearbeiten">✎ Ändern</button></div>
+      </div>`; }).join('')}
+  </div>`;
+}
 function vCarService(){
-  const items = S.car.items.map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1);
+  const items = S.car.items.filter(i => !isQuick(i)).map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1);
   const soon = items.filter(x => x.d.status !== 'ok').length;
-  return `<div class="card">
+  return quickCard() + `<div class="card">
     <h2>Wartung ${soon ? `<span class="pill warn">${soon} bald fällig</span>` : '<span class="pill good">✓ Alles im Plan</span>'}</h2>
     ${items.map(({i, d}) => `
     <details class="car" data-id="${i.id}" ${ui.open.has(i.id) ? 'open' : ''}>
@@ -875,7 +894,7 @@ async function printReport(){
     <h2>Wartung & Inspektionen (${serv.length})</h2>
     ${serv.length ? t(serv.map(h => `<tr><td>${dLabel(h.date)}</td><td>${h.km != null ? KM(h.km) : '–'}</td><td>${esc(h.name)}</td><td>${esc(h.note || '')}</td></tr>`), ['Datum', 'km', 'Arbeit', 'Werkstatt / Beleg']) : '<p>–</p>'}
     <h2>Nächste Termine</h2>
-    ${t(car.items.map(i => ({ i, d: itemDue(i) })).sort((a, b) => a.d.eff < b.d.eff ? -1 : 1).map(({ i, d }) => `<tr><td>${esc(i.name)}</td><td>${dMonth(d.eff)}</td><td>${d.dueKm != null ? KM(d.dueKm) : '–'}</td></tr>`), ['Wartung', 'fällig', 'bzw. bei'])}
+    ${t(car.items.filter(i => !isQuick(i)).map(i => ({ i, d: itemDue(i) })).sort((a, b) => a.d.eff < b.d.eff ? -1 : 1).map(({ i, d }) => `<tr><td>${esc(i.name)}</td><td>${dMonth(d.eff)}</td><td>${d.dueKm != null ? KM(d.dueKm) : '–'}</td></tr>`), ['Wartung', 'fällig', 'bzw. bei'])}
     <h2>Pflegeprotokoll (${care.length} Pflegen)</h2>
     ${care.length ? t(care.map(l => `<tr><td>${dLabel(l.date)}</td><td>${l.km != null ? KM(l.km) : '–'}</td><td>${l.areas.map(x => esc(x.name) + (x.product ? ' (' + esc(x.product) + ')' : '')).join('<br>')}</td></tr>`), ['Datum', 'km', 'Bereiche & Mittel']) : '<p>–</p>'}
     <h2>Unterlagen (${car.docs.length})</h2>
@@ -1052,7 +1071,7 @@ function report(){
   S.pots.forEach(p => L.push(`- ${p.name}: ${eur(potStatus(p).balance)}`));
   L.push('', `Abos aktiv: ${S.subs.filter(s => s.active).map(s => `${s.name} ${eur(s.amount)}/${s.interval === 'jahr' ? 'Jahr' : 'Monat'}`).join('; ')}`);
   const now = kmNow(); L.push('', `Auto: km ${now ? Math.round(now.km) + (now.estimated ? ' (geschätzt)' : '') : 'unbekannt'}`);
-  S.car.items.map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1).slice(0,3).forEach(({i,d}) => L.push(`- ${i.name}: ${dMonth(d.eff)} (${STATUS[d.status].t})`));
+  S.car.items.filter(i => !isQuick(i)).map(i => ({ i, d:itemDue(i) })).sort((a,b) => a.d.eff < b.d.eff ? -1 : 1).slice(0,3).forEach(({i,d}) => L.push(`- ${i.name}: ${dMonth(d.eff)} (${STATUS[d.status].t})`));
   return L.join('\n');
 }
 
@@ -1080,15 +1099,15 @@ function carDoneDlg(it){
       <label class="inline" style="align-self:end"><input type="checkbox" id="dPot" checked> aus Auto-Rücklage bezahlt</label>
     </div>
     <label class="field" style="margin-top:10px">Notiz / Beleg<textarea id="dNote" placeholder="Werkstatt, Rechnungsnr., was gemacht wurde …"></textarea></label>
-    <p class="muted" style="font-size:12px">Nächster Termin wird automatisch auf Datum + ${it.intervalMonths} Monate gesetzt.</p>
+    <p class="muted" style="font-size:12px">Nächster Termin wird automatisch neu gesetzt (${ivLabel(it)}).</p>
     <div class="dlg-actions"><button data-dlg="cancel">Abbrechen</button><button class="primary" data-dlg="save">Speichern</button></div>`, d => {
     const date = d.querySelector('#dDate').value || TODAY;
     const km = parseAmount(d.querySelector('#dKm').value), cost = parseAmount(d.querySelector('#dCost').value);
     it.history.push({ id:uid('h'), date, km: km == null || isNaN(km) ? null : km, cost: cost == null || isNaN(cost) ? 0 : cost, fromPot: d.querySelector('#dPot').checked, note: d.querySelector('#dNote').value.trim() });
     it.history.sort((a,b) => a.date < b.date ? -1 : 1);
     if (km != null && !isNaN(km)) it.lastKm = km;
-    it.nextDue = addMonths(date, Number(it.intervalMonths) || 12); it.snoozed = 0;
-    toast('Abgehakt – nächster Termin ' + dMonth(it.nextDue));
+    it.nextDue = nextAfter(it, date); it.snoozed = 0;
+    toast('Abgehakt – nächster Termin ' + (isQuick(it) ? dLabel(it.nextDue) : dMonth(it.nextDue)));
   });
 }
 function carEditDlg(it){
@@ -1097,7 +1116,7 @@ function carEditDlg(it){
   openDlg(`<h3>${isNew ? 'Wartungspunkt hinzufügen' : 'Bearbeiten: ' + esc(it.name)}</h3>
     <div class="grid g2">
       <label class="field wide" style="grid-column:1/-1">Bezeichnung<input id="eName" value="${esc(it.name)}" placeholder="z. B. Batterie-Check"></label>
-      <label class="field">Intervall (Monate)<input class="ist" id="eM" inputmode="numeric" value="${it.intervalMonths}"></label>
+      ${isQuick(it) ? `<label class="field">Intervall (Tage)<input class="ist" id="eD" inputmode="numeric" value="${it.intervalDays}"></label>` : `<label class="field">Intervall (Monate)<input class="ist" id="eM" inputmode="numeric" value="${it.intervalMonths}"></label>`}
       <label class="field">Intervall (km, optional)<input class="ist" id="eKm" inputmode="numeric" value="${it.intervalKm ?? ''}"></label>
       <label class="field">Nächster Termin<input type="date" id="eDue" value="${it.nextDue}"></label>
       <label class="field">km-Stand der letzten Durchführung<input class="ist" id="eLast" inputmode="numeric" placeholder="= Übergabe" value="${it.lastKm ?? ''}"></label>
@@ -1105,7 +1124,7 @@ function carEditDlg(it){
     </div>
     <div class="dlg-actions">${isNew ? '' : `<button class="danger" data-act="carDel" data-id="${it.id}" style="margin-right:auto">Löschen</button>`}<button data-dlg="cancel">Abbrechen</button><button class="primary" data-dlg="save">Speichern</button></div>`, d => {
     const name = d.querySelector('#eName').value.trim(); if (!name) { toast('Bitte Bezeichnung eintragen'); return false; }
-    it.name = name; it.intervalMonths = parseAmount(d.querySelector('#eM').value) || 12;
+    it.name = name; if (isQuick(it)) it.intervalDays = Math.max(1, Math.round(parseAmount(d.querySelector('#eD').value) || it.intervalDays)); else it.intervalMonths = parseAmount(d.querySelector('#eM').value) || 12;
     const ik = parseAmount(d.querySelector('#eKm').value); it.intervalKm = ik && !isNaN(ik) ? ik : null;
     const lk = parseAmount(d.querySelector('#eLast').value); it.lastKm = lk && !isNaN(lk) ? lk : null;
     it.nextDue = d.querySelector('#eDue').value || it.nextDue; it.info = d.querySelector('#eInfo').value;
@@ -1269,6 +1288,8 @@ const A = {
   delColl: d => { const o = coll(d.coll).find(x => x.id === d.id); if (!confirm(`„${o.name}“ löschen?`)) return false; S[d.coll] = S[d.coll].filter(x => x.id !== d.id); },
   delWd: d => { const p = S.pots.find(x => x.id === d.pot); p.withdrawals = p.withdrawals.filter(w => w.id !== d.id); },
   carDone: d => { carDoneDlg(S.car.items.find(i => i.id === d.id)); return false; },
+  quickDone: d => { const it = S.car.items.find(i => i.id === d.id); it.history.push({ id:uid('h'), date:TODAY, km:null, cost:0, note:'' }); if (it.history.length > 24) it.history = it.history.slice(-24); it.nextDue = nextAfter(it, TODAY); it.snoozed = 0; toast('✓ ' + it.name + ' – nächstes Mal ' + dLabel(it.nextDue)); },
+  quickSnooze: d => { const it = S.car.items.find(i => i.id === d.id); it.nextDue = addDays(it.nextDue < TODAY ? TODAY : it.nextDue, 7); it.snoozed = (it.snoozed || 0) + 1; toast('Erinnere dich am ' + dLabel(it.nextDue)); },
   carSnooze: d => { const it = S.car.items.find(i => i.id === d.id); it.nextDue = addMonths(it.nextDue, 1); it.snoozed = (it.snoozed || 0) + 1; toast('Verschoben auf ' + dMonth(it.nextDue)); },
   carEdit: d => { carEditDlg(S.car.items.find(i => i.id === d.id)); return false; },
   carAdd: () => { carEditDlg(null); return false; },
@@ -1378,6 +1399,7 @@ function buildICS(){
   });
   S.car.items.forEach(i => {
     const d = itemDue(i);
+    if (isQuick(i)) { allDay('laden-' + i.id, d.eff < TODAY ? TODAY : d.eff, (ICON[i.id] || '🔋') + ' ' + i.name, (i.info || '') + '\nDanach in der App „' + (i.doneLabel || 'Erledigt') + '“ antippen – die nächste Erinnerung kommt automatisch.', [i.alarm || 'PT6H45M']); return; }
     allDay('wartung-' + i.id, d.eff, (ICON[i.id] || '🔧') + ' ' + S.car.name + ': ' + i.name, (i.info || '') + (d.dueKm != null ? `\nSpätestens bei ${KM(d.dueKm)}.` : '') + '\nNach dem Termin in der App „Erledigt“ antippen.', ['-P13DT15H', '-PT15H']);
     i.history.forEach(h => allDay('erledigt-' + h.id, h.date, '✓ ' + i.name + ' erledigt', h.note || '', []));
   });
