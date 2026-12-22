@@ -98,6 +98,14 @@ button.x{border:0;background:none;color:var(--muted);padding:4px 8px;font-size:1
 .thumb{width:76px;height:76px;border-radius:10px;border:1px solid var(--line);background:var(--surface-2) center/cover no-repeat;padding:0;font-size:26px}
 .doc{padding:10px 0;border-top:1px solid var(--line)} .doc:first-of-type{border-top:0}
 .doc-h{display:flex;gap:8px;align-items:center} .doc-h b{flex:1}
+.wstep{display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;width:100%;text-align:left;background:none;border:0;border-top:1px solid var(--line);border-radius:0;padding:10px 0;font:inherit;color:inherit;cursor:pointer}
+.wstep .bx{width:24px;height:24px;border-radius:7px;border:2px solid var(--line);display:grid;place-items:center;font-size:14px;font-weight:700;margin-top:1px}
+.wstep.on .bx{background:var(--inc,#16a34a);border-color:var(--inc,#16a34a);color:#fff}
+.wstep.on b{text-decoration:line-through;opacity:.55}
+.wstep small{display:block;color:var(--t2,#666);font-size:13px;margin-top:2px;line-height:1.35}
+.wstep .pr{color:var(--inc,#16a34a);font-weight:600}
+.wstep.skip{opacity:.45}
+.wphase{font-weight:700;font-size:15px;margin:14px 0 2px}
 .carerow{display:grid;grid-template-columns:22px minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);font-size:14px}
 .carerow input[data-prod]{font-size:14px;padding:7px 8px}
 #print{display:none}
@@ -783,6 +791,43 @@ function vCarService(){
     <button class="link" data-act="carAdd" style="margin-top:6px">＋ Wartungspunkt hinzufügen</button>
   </div>`;
 }
+const WASH_STEPS = [
+  { ph:'innen', id:'w-aus', t:'Ausräumen & Fußmatten raus', d:'Fußmatten ausklopfen und draußen liegen lassen.' },
+  { ph:'innen', id:'w-saug', area:'c-sitze', noProd:true, t:'Saugen', d:'Sitze, Fugen, Teppich und Fußmatten. Von oben nach unten.' },
+  { ph:'innen', id:'w-sitz', area:'c-sitze', t:'Sitze reinigen', d:'Reiniger aufsprühen, mit der Bürste einarbeiten, mit Mikrofasertuch abnehmen. Türen offen lassen – trocknet, während du außen machst.' },
+  { ph:'innen', id:'w-cock', area:'c-innen', t:'Cockpit & Kunststoff innen', d:'Reiniger aufs Tuch, nicht direkt aufs Display. Pinsel für Lüftung und Fugen.' },
+  { ph:'aussen', id:'w-felg', area:'c-felgen', t:'Felgen einsprühen', d:'Nur auf kalte Felgen. 2–3 Min. einwirken lassen (wird lila), nicht antrocknen lassen.' },
+  { ph:'aussen', id:'w-vor', t:'Vorspülen mit Hochdruck', d:'Von oben nach unten, ca. 30 cm Abstand. Felgen abspülen. Radkästen, Schweller & Unterkante kräftig – da sitzt das Streusalz.' },
+  { ph:'aussen', id:'w-schaum', t:'Schaum / Vorwäsche', d:'Ganzes Auto einschäumen, kurz einwirken lassen.' },
+  { ph:'aussen', id:'w-hand', area:'c-lack', t:'Handwäsche mit Waschhandschuh', d:'Oben nach unten: Dach → Scheiben → Haube & Heck → Seiten → unten zuletzt. Gerade Bahnen. Die Anlagen-Bürste nie auf den schwarzen Lack!' },
+  { ph:'aussen', id:'w-klar', t:'Gründlich klarspülen', d:'Von oben nach unten, auch Fugen, Spiegel, Tankdeckel.' },
+  { ph:'aussen', id:'w-osmo', t:'Osmose / Glanzspülen', d:'Falls die Anlage es hat – dann keine Kalkflecken.' },
+  { ph:'aussen', id:'w-trock', t:'Trocknen', d:'Mikrofasertücher: tupfen oder ziehen, nicht rubbeln. Türfalze, Spiegel – und Gummidichtungen trockenwischen, sonst frieren die Türen fest.' },
+  { ph:'aussen', id:'w-reif', area:'c-reifen', t:'Reifen pflegen', d:'Dünn auf die trockenen Reifenflanken.' },
+  { ph:'aussen', id:'w-scheib', area:'c-scheiben', t:'Scheiben außen & innen', d:'Innen nochmal nachwischen – nach der Innenreinigung gibt es oft Schlieren.' },
+  { ph:'aussen', id:'w-vers', area:'c-wachs', t:'Lack versiegeln', d:'Auf sauberen, trockenen Lack, Feld für Feld, mit Pad verteilen und nachpolieren. Nicht bei Frost.' },
+  { ph:'aussen', id:'w-kunst', area:'c-kunststoff', t:'Kunststoff außen versiegeln', d:'Dünn auftragen, nachwischen.' },
+  { ph:'aussen', id:'w-gummi', area:'c-gummi', t:'Gummidichtungen pflegen', d:'Türdichtungen einreiben – schützt im Winter vor Festfrieren.' },
+  { ph:'aussen', id:'w-brems', t:'Kurz fahren & Bremse antippen', d:'Bremsscheiben trocknen – kein Flugrost.' }
+];
+const washState = () => { try { const w = JSON.parse(localStorage.getItem(KEY + ':wash') || 'null'); return w && daysBetween(w.date, TODAY) <= 1 ? w : { date: TODAY, done: [] }; } catch(e) { return { date: TODAY, done: [] }; } };
+function washCard(){
+  const w = washState(), areas = S.car.care.areas, done = new Set(w.done);
+  const area = id => areas.find(a => a.id === id);
+  const skip = st => { const a = st.area && area(st.area); return a && Number(a.months) > 1 && careDue(a).days > 14 ? careDue(a) : null; };
+  const steps = WASH_STEPS.filter(st => !st.area || area(st.area));
+  const need = steps.filter(st => !skip(st)), n = need.filter(st => done.has(st.id)).length;
+  const row = (st, i) => { const a = st.area && area(st.area), sk = skip(st), on = done.has(st.id);
+    return `<button class="wstep ${on ? 'on' : ''} ${sk && !on ? 'skip' : ''}" data-act="washStep" data-id="${st.id}"><span class="bx">${on ? '✓' : i}</span><span><b>${esc(st.t)}</b>
+      ${a && a.product && !st.noProd ? `<small class="pr">🧴 ${esc(a.product)}</small>` : ''}<small>${sk && !on ? 'Diesmal nicht nötig – wieder fällig ' + dLabel(sk.next) : esc(st.d)}</small></span></button>`; };
+  let i = 0; const ph = k => steps.filter(st => st.ph === k).map(st => row(st, ++i)).join('');
+  return `<details class="card" data-id="wash" ${ui.open.has('wash') || w.done.length ? 'open' : ''} style="padding-bottom:12px"><summary style="cursor:pointer;list-style:none"><h2 style="margin:0">📋 Waschanleitung <span class="pill ${n === need.length ? 'good' : ''}">${n}/${need.length} Schritte</span></h2>
+    <div class="muted" style="font-size:13px;margin-top:4px">Antippen zum Öffnen · Schritt antippen = erledigt</div></summary>
+    <div class="wphase">1 · Innen zuerst <span class="muted" style="font-weight:500;font-size:13px">– trocknet, während du außen machst</span></div>${ph('innen')}
+    <div class="wphase">2 · Außen <span class="muted" style="font-weight:500;font-size:13px">– SB-Waschanlage</span></div>${ph('aussen')}
+    <div class="acts" style="margin-top:12px"><button class="primary" data-act="washFinish">✓ Fertig – Pflege eintragen</button>${w.done.length ? '<button data-act="washReset">Neu starten</button>' : ''}</div>
+  </details>`;
+}
 function vCarCare(){
   const care = S.car.care, nx = careNext();
   const due = care.areas.map(a => ({ a, d: careDue(a) })).sort((x, y) => x.d.next < y.d.next ? -1 : 1);
@@ -795,6 +840,7 @@ function vCarCare(){
     <button class="block primary" data-act="careDo" style="margin-top:12px">🧼 Pflege eintragen</button>
     <div class="muted" style="font-size:13px;margin-top:8px">${care.log.length} Pflegen dokumentiert${care.log.length ? ' · zuletzt ' + dLabel(log[0].date) : ''}</div>
   </div>
+  ${washCard()}
   <div class="card">
     <h2>Pflegeplan & meine Mittel <small>antippen zum Ändern</small></h2>
     ${due.map(({ a, d }) => `<div class="it">
@@ -827,9 +873,9 @@ function vCarDocs(){
 }
 
 /* ---- Dialoge Pflege & Dokumente ---- */
-function careDoDlg(){
+function careDoDlg(pre){
   const care = S.car.care, now = kmNow();
-  const rows = care.areas.map(a => { const d = careDue(a); return `<label class="carerow"><input type="checkbox" data-area="${a.id}" ${d.days <= 7 ? 'checked' : ''}><span>${a.icon} ${esc(a.name)}</span><input data-prod="${a.id}" placeholder="Mittel" value="${esc(a.product || '')}"></label>`; }).join('');
+  const rows = care.areas.map(a => { const d = careDue(a); return `<label class="carerow"><input type="checkbox" data-area="${a.id}" ${(pre ? pre.has(a.id) : d.days <= 7) ? 'checked' : ''}><span>${a.icon} ${esc(a.name)}</span><input data-prod="${a.id}" placeholder="Mittel" value="${esc(a.product || '')}"></label>`; }).join('');
   openDlg(`<h3>🧼 Pflege eintragen</h3>
     <div class="grid g2"><label class="field">Datum<input type="date" id="cDate" value="${TODAY}"></label><label class="field">km-Stand<input class="num" id="cKm" inputmode="numeric" placeholder="${now ? Math.round(now.km) : 'km'}"></label></div>
     <div class="sec">Was hast du gemacht – mit welchem Mittel?</div>${rows}
@@ -845,6 +891,7 @@ function careDoDlg(){
     let photos = []; try { photos = await storeFiles(d.querySelector('#cPhotos').files); } catch(e) { toast(e.message); return false; }
     care.log.push({ id: uid('cl'), date, km: km && !isNaN(km) ? km : null, areas, note: d.querySelector('#cNote').value.trim(), photos });
     if (km && !isNaN(km)) S.car.kmLog.push({ id: uid('km'), date, km });
+    if (pre) localStorage.removeItem(KEY + ':wash');
     toast('Pflege dokumentiert ✓');
   });
 }
@@ -1233,6 +1280,9 @@ document.addEventListener('toggle', e => {
 const A = {
   carTab: d => { ui.carTab = d.k; },
   careDo: () => { careDoDlg(); return false; },
+  washStep: d => { const w = washState(), i = w.done.indexOf(d.id); i < 0 ? w.done.push(d.id) : w.done.splice(i, 1); w.date = TODAY; localStorage.setItem(KEY + ':wash', JSON.stringify(w)); ui.open.add('wash'); },
+  washReset: () => { localStorage.removeItem(KEY + ':wash'); },
+  washFinish: () => { const done = new Set(washState().done); const pre = new Set(WASH_STEPS.filter(st => st.area && done.has(st.id)).map(st => st.area)); if (!pre.size) { toast('Hake zuerst die erledigten Schritte ab'); return false; } careDoDlg(pre); return false; },
   careArea: d => { careAreaDlg(S.car.care.areas.find(a => a.id === d.id)); return false; },
   careAreaAdd: () => { careAreaDlg(null); return false; },
   careDel: d => { if (!confirm('Pflege-Eintrag löschen?')) return false; const l = S.car.care.log.find(x => x.id === d.id); (l.photos || []).forEach(fileDelete); S.car.care.log = S.car.care.log.filter(x => x.id !== d.id); },
