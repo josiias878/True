@@ -803,23 +803,23 @@ const WASH_STEPS = [
   { ph:'aussen', id:'w-klar', t:'Gründlich klarspülen', d:'Von oben nach unten, auch Fugen, Spiegel, Tankdeckel.' },
   { ph:'aussen', id:'w-osmo', t:'Osmose / Glanzspülen', d:'Falls die Anlage es hat – dann keine Kalkflecken.' },
   { ph:'aussen', id:'w-trock', t:'Trocknen', d:'Mikrofasertücher: tupfen oder ziehen, nicht rubbeln. Türfalze, Spiegel – und Gummidichtungen trockenwischen, sonst frieren die Türen fest.' },
-  { ph:'aussen', id:'w-reif', area:'c-reifen', t:'Reifen pflegen', d:'Dünn auf die trockenen Reifenflanken.' },
-  { ph:'aussen', id:'w-scheib', area:'c-scheiben', t:'Scheiben außen & innen', d:'Innen nochmal nachwischen – nach der Innenreinigung gibt es oft Schlieren.' },
-  { ph:'aussen', id:'w-vers', area:'c-wachs', t:'Lack versiegeln', d:'Auf sauberen, trockenen Lack, Feld für Feld, mit Pad verteilen und nachpolieren. Nicht bei Frost.' },
-  { ph:'aussen', id:'w-kunst', area:'c-kunststoff', t:'Kunststoff außen versiegeln', d:'Dünn auftragen, nachwischen.' },
+  { ph:'aussen', id:'w-vers', area:'c-wachs', t:'Lack versiegeln', d:'Auf den sauberen, trockenen Lack, Feld für Feld: aufsprühen, mit Pad verteilen, mit trockenem Mikrofasertuch nachpolieren. Im Winter gern bei jeder Wäsche – schützt vor Streusalz. Nicht bei Frost.' },
+  { ph:'aussen', id:'w-kunst', area:'c-kunststoff', t:'Kunststoff außen versiegeln', d:'Schwarze Leisten, Stoßfänger-Kunststoff, Spiegelfüße: dünn auftragen, kurz einziehen lassen, nachwischen.' },
   { ph:'aussen', id:'w-gummi', area:'c-gummi', t:'Gummidichtungen pflegen', d:'Türdichtungen einreiben – schützt im Winter vor Festfrieren.' },
+  { ph:'aussen', id:'w-reif', area:'c-reifen', t:'Reifen pflegen', d:'Dünn auf die trockenen Reifenflanken.' },
+  { ph:'aussen', id:'w-scheib', area:'c-scheiben', t:'Scheiben außen & innen', d:'Zum Schluss, damit Sprühnebel der Versiegelung mit weg ist. Innen nochmal nachwischen – nach der Innenreinigung gibt es oft Schlieren.' },
   { ph:'aussen', id:'w-brems', t:'Kurz fahren & Bremse antippen', d:'Bremsscheiben trocknen – kein Flugrost.' }
 ];
 const washState = () => { try { const w = JSON.parse(localStorage.getItem(KEY + ':wash') || 'null'); return w && daysBetween(w.date, TODAY) <= 1 ? w : { date: TODAY, done: [] }; } catch(e) { return { date: TODAY, done: [] }; } };
 function washCard(){
   const w = washState(), areas = S.car.care.areas, done = new Set(w.done);
   const area = id => areas.find(a => a.id === id);
-  const skip = st => { const a = st.area && area(st.area); return a && Number(a.months) > 1 && careDue(a).days > 14 ? careDue(a) : null; };
+  const skip = () => null;
   const steps = WASH_STEPS.filter(st => !st.area || area(st.area));
   const need = steps.filter(st => !skip(st)), n = need.filter(st => done.has(st.id)).length;
   const row = (st, i) => { const a = st.area && area(st.area), sk = skip(st), on = done.has(st.id);
     return `<button class="wstep ${on ? 'on' : ''} ${sk && !on ? 'skip' : ''}" data-act="washStep" data-id="${st.id}"><span class="bx">${on ? '✓' : i}</span><span><b>${esc(st.t)}</b>
-      ${a && a.product && !st.noProd ? `<small class="pr">🧴 ${esc(a.product)}</small>` : ''}<small>${sk && !on ? 'Diesmal nicht nötig – wieder fällig ' + dLabel(sk.next) : esc(st.d)}</small></span></button>`; };
+      ${a && a.product && !st.noProd ? `<small class="pr">🧴 ${esc(a.product)}</small>` : ''}<small>${esc(st.d)}</small></span></button>`; };
   let i = 0; const ph = k => steps.filter(st => st.ph === k).map(st => row(st, ++i)).join('');
   return `<details class="card" data-id="wash" ${ui.open.has('wash') || w.done.length ? 'open' : ''} style="padding-bottom:12px"><summary style="cursor:pointer;list-style:none"><h2 style="margin:0">📋 Waschanleitung <span class="pill ${n === need.length ? 'good' : ''}">${n}/${need.length} Schritte</span></h2>
     <div class="muted" style="font-size:13px;margin-top:4px">Antippen zum Öffnen · Schritt antippen = erledigt</div></summary>
